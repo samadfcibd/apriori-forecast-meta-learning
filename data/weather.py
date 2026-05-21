@@ -7,8 +7,8 @@ import pandas as pd
 lat = 52.52   # Berlin (Germany center approx)
 lon = 13.41
 
-start_date = "2026-04-01"
-end_date = "2026-05-06"
+start_date = "2025-05-01"
+end_date = "2026-04-30"
 
 # -----------------------------
 # API CALL (Open-Meteo)

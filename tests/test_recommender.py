@@ -1,13 +1,21 @@
 # tests/test_recommender.py
 
-import joblib
 from forecast_meta.etl import load_data
-from forecast_meta.recommender import predict_improvement
-
-model = joblib.load("outputs/meta_model.pkl")
+from forecast_meta.recommender import recommend_pipelines, explain_recommendation
 
 df = load_data("electricity")
 
-pred = predict_improvement(df, "electricity", model)
+recommendations = recommend_pipelines(
+    df=df,
+    scenario="electricity",
+    top_k=10,
+    allowed_models=["ridge", "random_forest", "xgboost"],
+    max_configs=200
+)
 
-print(pred)
+print("\nTop recommended forecasting pipelines:")
+print(recommendations.to_string(index=False))
+
+print("\nExplanations:")
+for _, row in recommendations.iterrows():
+    print("-", explain_recommendation(row))

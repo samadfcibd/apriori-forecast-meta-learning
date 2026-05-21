@@ -1,14 +1,53 @@
 # forecast_meta/config.py
 
-GENERATION_FILE = "data/raw/generation_01Apr26_04May26_Hour.xlsx"
-WEATHER_FILE = "data/raw/weather_DE_Apr_May_2026.xlsx"
+# -----------------------------
+# File paths
+# -----------------------------
+GENERATION_FILE = "Actual_generation_202505010000_202605010000_Hour.xlsx"
+WEATHER_FILE = "weather_DE_Apr_May_2026.xlsx"
 
 PROCESSED_FILE = "data/processed/electricity_weather_merged.csv"
-RESULTS_DB = "outputs/performance.db"
 
-TARGET_COL = "total_generation"
+# -----------------------------
+# Common column names
+# -----------------------------
+TARGET_COL = "target"
 DATETIME_COL = "Start date"
 
+# -----------------------------
+# Scenario-specific feature groups
+# -----------------------------
+WEATHER_COLS = [
+    "temperature_2m",
+    "windspeed_10m",
+    "cloudcover",
+    "shortwave_radiation",
+]
+
+CALENDAR_COLS = [
+    "hour",
+    "dayofweek",
+    "month",
+    "is_weekend",
+]
+
+POKEMON_META_COLS = [
+    "card_id",
+    "card_name",
+    "rarity",
+    "set",
+    "hp",
+]
+
+SOCIAL_COLS = [
+    "social_index",
+    "twitter_mentions",
+    "google_trends",
+]
+
+# -----------------------------
+# MySQL database
+# -----------------------------
 MYSQL_USER = "root"
 MYSQL_PASSWORD = "root@123"
 MYSQL_HOST = "127.0.0.1"
