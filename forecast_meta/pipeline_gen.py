@@ -41,9 +41,30 @@ def config_generator(scenario: str):
 
     elif scenario == "electricity":
         data_opts = [
-            {"include_weather": False, "include_holiday": False, "include_social": False, "include_meta": False},
-            {"include_weather": True,  "include_holiday": False, "include_social": False, "include_meta": False},
-            {"include_weather": True,  "include_holiday": True,  "include_social": False, "include_meta": False},
+            {
+                "include_weather": False,
+                "include_holiday": False,
+                "include_social": False,
+                "include_meta": False,
+            },
+            {
+                "include_weather": False,
+                "include_holiday": True,
+                "include_social": False,
+                "include_meta": False,
+            },
+            {
+                "include_weather": True,
+                "include_holiday": False,
+                "include_social": False,
+                "include_meta": False,
+            },
+            {
+                "include_weather": True,
+                "include_holiday": True,
+                "include_social": False,
+                "include_meta": False,
+            },
         ]
         
         preprocessing_opts = [
@@ -97,12 +118,12 @@ def config_generator(scenario: str):
                 random_state=42
             )
         },
-        {
-            "model_name": "arima",
-            "model": None,
-            "order": (1, 0, 1),
-            "seasonal_order": (1, 1, 1, 24) if scenario == "electricity" else None
-        }
+        # {
+        #     "model_name": "arima",
+        #     "model": None,
+        #     "order": (1, 0, 1),
+        #     "seasonal_order": (1, 1, 1, 24) if scenario == "electricity" else None
+        # }
     ]
 
     configs = []

@@ -29,14 +29,20 @@ def make_config_json_safe(config):
 def run_experiment(
     scenario: str,
     max_configs: int = None,
-    allowed_models: list = None
+    allowed_models: list = None,
+    start_config: int = None,
+    end_config: int = None,
+    experiment_id: str = None
 ):
-    experiment_id = str(uuid.uuid4())
+    if experiment_id is None:
+        experiment_id = str(uuid.uuid4())
 
     print("=" * 80)
     print("Starting experiment")
     print(f"Scenario: {scenario}")
     print(f"Experiment ID: {experiment_id}")
+    print(f"Batch start_config: {start_config}")
+    print(f"Batch end_config: {end_config}")
     print("=" * 80)
 
     df, report = load_data(scenario, return_report=True)
@@ -49,24 +55,36 @@ def run_experiment(
             if c["model_name"] in allowed_models
         ]
 
-    if max_configs is not None:
+    total_configs_before_batching = len(configs)
+
+    if start_config is not None or end_config is not None:
+        start = start_config if start_config is not None else 0
+        end = end_config if end_config is not None else len(configs)
+
+        configs = configs[start:end]
+
+    elif max_configs is not None:
         configs = configs[:max_configs]
 
+    print(f"Total available configurations: {total_configs_before_batching}")
+    print(f"Configurations selected for this run: {len(configs)}")
+
     print(f"Generated {len(configs)} configurations.")
+    # exit()
 
-    os.makedirs("outputs/configs", exist_ok=True)
+    # os.makedirs("outputs/configs", exist_ok=True)
 
-    safe_configs = [
-        make_config_json_safe(c)
-        for c in configs
-    ]
+    # safe_configs = [
+    #     make_config_json_safe(c)
+    #     for c in configs
+    # ]
 
-    config_path = f"outputs/configs/{experiment_id}_configs.json"
+    # config_path = f"outputs/configs/{experiment_id}_configs.json"
 
-    with open(config_path, "w") as f:
-        json.dump(safe_configs, f, indent=2)
+    # with open(config_path, "w") as f:
+    #     json.dump(safe_configs, f, indent=2)
 
-    print(f"Saved config list to: {config_path}")
+    # print(f"Saved config list to: {config_path}")
 
     results = []
     failed = []
@@ -137,5 +155,5 @@ def run_experiment(
 if __name__ == "__main__":
     run_experiment(
         scenario="electricity",
-        max_configs=10
+        allowed_models=["ridge", "random_forest", "xgboost"]
     )

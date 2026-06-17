@@ -341,6 +341,8 @@ def evaluate_pipeline(
         if c not in [TARGET_COL, DATETIME_COL]
     ]
 
+    feature_cols_used = feature_cols.copy()
+
     y = df[TARGET_COL].values.astype(float)
 
     X = df[feature_cols].values.astype(float) if feature_cols else None
@@ -445,6 +447,11 @@ def evaluate_pipeline(
         # Experiment metadata
         "experiment_id": experiment_id,
         "run_timestamp": datetime.now().isoformat(timespec="seconds"),
+
+
+        "n_features_used": len(feature_cols_used),
+        "features_used": ",".join(feature_cols_used),
+        "real_external_cols": ",".join(real_external_cols_for_train),
 
         # Human-readable config information
         "config_id": config["id"],

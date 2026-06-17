@@ -3,8 +3,8 @@
 # -----------------------------
 # File paths
 # -----------------------------
-GENERATION_FILE = "Actual_generation_202505010000_202605010000_Hour.xlsx"
-WEATHER_FILE = "weather_DE_Apr_May_2026.xlsx"
+GENERATION_FILE = "data/raw/Actual_generation_202505010000_202605010000_Hour.xlsx"
+WEATHER_FILE = "data/raw/weather_DE_Apr_May_2026.xlsx"
 
 PROCESSED_FILE = "data/processed/electricity_weather_merged.csv"
 
