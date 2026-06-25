@@ -405,30 +405,56 @@ def recommend_pipelines(
 # ---------------------------------------------------------------------
 def explain_recommendation(row) -> str:
     """
-    Human-readable explanation for one recommended config.
+    Produce a scenario-independent human-readable explanation.
     """
 
-    pred = row["predicted_delta_rmse_pct"]
+    predicted_delta = float(
+        row["predicted_delta_rmse_pct"]
+    )
 
-    if pred >= 0:
-        direction = f"improve RMSE by approximately {pred:.2f}%"
+    if predicted_delta >= 0:
+        performance_text = (
+            f"improve RMSE by approximately "
+            f"{predicted_delta:.2f}%"
+        )
     else:
-        direction = (
-            f"reduce performance by approximately {abs(pred):.2f}%"
+        performance_text = (
+            f"perform approximately "
+            f"{abs(predicted_delta):.2f}% worse"
         )
 
-    explanation = (
-        f"Config {row['config_id']} uses {row['model_name']} with "
+    external_sources = []
+
+    if int(row.get("include_weather", 0)) == 1:
+        external_sources.append("weather")
+
+    if int(row.get("include_holiday", 0)) == 1:
+        external_sources.append("holiday/calendar")
+
+    if int(row.get("include_social", 0)) == 1:
+        external_sources.append("social/YouTube")
+
+    if int(row.get("include_meta", 0)) == 1:
+        external_sources.append("card metadata")
+
+    if external_sources:
+        external_text = ", ".join(external_sources)
+    else:
+        external_text = "no external data"
+
+    return (
+        f"Config {row['config_id']} uses "
+        f"{row['model_name']} with "
+        f"{external_text}, "
         f"missing_strategy={row['missing_strategy']}, "
         f"lags={row['lags']}, "
         f"rolling_windows={row['rolling_windows']}, "
-        f"include_weather={row['include_weather']}, "
-        f"include_holiday={row['include_holiday']}. "
-        f"The meta-model predicts this configuration will {direction} "
-        f"compared with the naive baseline."
+        f"log={int(row.get('log', 0))}, "
+        f"outlier={int(row.get('outlier', 0))}, "
+        f"scale={int(row.get('scale', 0))}. "
+        f"The meta-model predicts that this pipeline will "
+        f"{performance_text} compared with the naïve baseline."
     )
-
-    return explanation
 
 
 # ---------------------------------------------------------------------
@@ -566,5 +592,134 @@ def compare_holiday_usefulness(
         "holiday_gain": holiday_gain,
         "is_holiday_useful": (
             holiday_gain is not None and holiday_gain > 0
+        ),
+    }
+
+def compare_social_data_usefulness(
+    df: pd.DataFrame,
+    scenario: str = "pokemon",
+    top_k: int = 10000,
+    allowed_models=None,
+    target_col: str = TARGET_COL,
+    datetime_col: str = DATETIME_COL
+) -> dict:
+    """
+    Compare the best predicted Pokémon pipeline without social data
+    against the best predicted pipeline with social data.
+    """
+
+    recs = recommend_pipelines(
+        df=df,
+        scenario=scenario,
+        top_k=top_k,
+        allowed_models=allowed_models,
+        max_configs=None,
+        target_col=target_col,
+        datetime_col=datetime_col
+    )
+
+    without_social = recs[
+        recs["include_social"] == 0
+    ]
+
+    with_social = recs[
+        recs["include_social"] == 1
+    ]
+
+    best_without_social = (
+        without_social.iloc[0].to_dict()
+        if not without_social.empty
+        else None
+    )
+
+    best_with_social = (
+        with_social.iloc[0].to_dict()
+        if not with_social.empty
+        else None
+    )
+
+    if (
+        best_without_social is not None
+        and best_with_social is not None
+    ):
+        social_gain = (
+            best_with_social["predicted_delta_rmse_pct"]
+            - best_without_social["predicted_delta_rmse_pct"]
+        )
+    else:
+        social_gain = None
+
+    return {
+        "best_without_social": best_without_social,
+        "best_with_social": best_with_social,
+        "social_gain": social_gain,
+        "is_social_useful": (
+            social_gain is not None
+            and social_gain > 0
+        ),
+    }
+
+
+def compare_metadata_usefulness(
+    df: pd.DataFrame,
+    scenario: str = "pokemon",
+    top_k: int = 10000,
+    allowed_models=None,
+    target_col: str = TARGET_COL,
+    datetime_col: str = DATETIME_COL
+) -> dict:
+    """
+    Compare the best predicted Pokémon pipeline without metadata
+    against the best predicted pipeline with metadata.
+    """
+
+    recs = recommend_pipelines(
+        df=df,
+        scenario=scenario,
+        top_k=top_k,
+        allowed_models=allowed_models,
+        max_configs=None,
+        target_col=target_col,
+        datetime_col=datetime_col
+    )
+
+    without_metadata = recs[
+        recs["include_meta"] == 0
+    ]
+
+    with_metadata = recs[
+        recs["include_meta"] == 1
+    ]
+
+    best_without_metadata = (
+        without_metadata.iloc[0].to_dict()
+        if not without_metadata.empty
+        else None
+    )
+
+    best_with_metadata = (
+        with_metadata.iloc[0].to_dict()
+        if not with_metadata.empty
+        else None
+    )
+
+    if (
+        best_without_metadata is not None
+        and best_with_metadata is not None
+    ):
+        metadata_gain = (
+            best_with_metadata["predicted_delta_rmse_pct"]
+            - best_without_metadata["predicted_delta_rmse_pct"]
+        )
+    else:
+        metadata_gain = None
+
+    return {
+        "best_without_metadata": best_without_metadata,
+        "best_with_metadata": best_with_metadata,
+        "metadata_gain": metadata_gain,
+        "is_metadata_useful": (
+            metadata_gain is not None
+            and metadata_gain > 0
         ),
     }

@@ -1,1 +1,51 @@
-date,value
+card_id,card_name,rarity,set,hp
+1373,Bouffalant,rare,Stellar Crown,100
+1358,Melmetal,rare,Stellar Crown,160
+1308,Zeraora,rare,Stellar Crown,120
+1338,Mienshao,Uncommon,Stellar Crown,90
+1354,Klang,Common,Stellar Crown,90
+1352,Jirachi,Uncommon,Stellar Crown,80
+1305,Galvantula ex,Double Rare,Stellar Crown,260
+1407,Gulpin,Illustration Rare,Stellar Crown,70
+1337,Mienfoo,Common,Stellar Crown,60
+1260,Cradily,rare,Stellar Crown,150
+1709,Hisuian Growlithe,Illustration Rare,Twilight Masquerade,80
+1643,Venipede,Common,Twilight Masquerade,80
+1570,Poliwhirl,Common,Twilight Masquerade,100
+1670,Accompanying Flute,Uncommon,Twilight Masquerade,0
+1601,Tadbulb,Common,Twilight Masquerade,50
+1678,Hassel,Uncommon,Twilight Masquerade,0
+1641,Poochyena,Common,Twilight Masquerade,70
+1531,Pinsir,Common,Twilight Masquerade,110
+1636,Glimmet,Common,Twilight Masquerade,60
+1632,Gurdurr,Common,Twilight Masquerade,100
+4654,Roxanne,Rare Rainbow,Astral Radiance,0
+4623,Hisuian Sneasler V,Rare Ultra,Astral Radiance,190
+4509,Kirlia,Uncommon,Astral Radiance,90
+4562,Origin Forme Dialga VSTAR,Rare Holo VSTAR,Astral Radiance,280
+4468,Dartrix,Uncommon,Astral Radiance,90
+4506,Misdreavus,Common,Astral Radiance,60
+4530,Hisuian Decidueye,Rare Holo,Astral Radiance,160
+4501,Hisuian Typhlosion V,Rare Holo V,Astral Radiance,210
+4685,Zacian V,Rare Holo V,Astral Radiance,220
+4592,Grant,Uncommon,Astral Radiance,0
+19216,Dragonite,Rare Holo,Fossil,100
+19226,Raichu,Rare Holo,Fossil,90
+19267,Slowpoke,Common,Fossil,50
+19265,Psyduck,Common,Fossil,50
+19221,Kabutops,Rare Holo,Fossil,60
+19261,Horsea,Common,Fossil,40
+19245,Gastly,Uncommon,Fossil,50
+19249,Graveler,Uncommon,Fossil,60
+19227,Zapdos,Rare Holo,Fossil,80
+19262,Kabuto,Common,Fossil,30
+19376,Bellsprout,Common,Jungle,40
+19384,Nidoran ♀,Common,Jungle,60
+19338,Snorlax,Rare Holo,Jungle,90
+19361,Dodrio,Uncommon,Jungle,70
+19333,Mr. Mime,Rare Holo,Jungle,40
+19372,Rhydon,Uncommon,Jungle,100
+19346,Flareon,rare,Jungle,70
+19328,Clefable,Rare Holo,Jungle,70
+19350,Nidoqueen,rare,Jungle,90
+19389,Spearow,Common,Jungle,50

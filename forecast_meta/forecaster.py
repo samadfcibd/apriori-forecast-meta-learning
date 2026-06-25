@@ -71,8 +71,13 @@ def apply_data_source_selection(df: pd.DataFrame, config: dict) -> pd.DataFrame:
 
     # Pokémon metadata
     if not config.get("include_meta", False):
+        removable_meta_cols = [
+            c for c in POKEMON_META_COLS
+            if c != "card_id" and c in df.columns
+        ]
+
         df = df.drop(
-            columns=[c for c in POKEMON_META_COLS if c in df.columns],
+            columns=removable_meta_cols,
             errors="ignore"
         )
 
@@ -184,36 +189,89 @@ def apply_target_outlier_clipping(df: pd.DataFrame) -> pd.DataFrame:
 def add_lag_features(df: pd.DataFrame, lags: list) -> pd.DataFrame:
     """
     Add target lag features.
+
+    For Pokémon data, lags are calculated separately for each card.
+    For single-series scenarios, ordinary target shifting is used.
     """
 
     df = df.copy()
 
-    for lag in lags or []:
-        df[f"{TARGET_COL}_lag_{lag}"] = df[TARGET_COL].shift(lag)
+    if "card_id" in df.columns:
+        df = df.sort_values(
+            ["card_id", DATETIME_COL]
+        ).reset_index(drop=True)
+
+        grouped_target = df.groupby(
+            "card_id",
+            sort=False
+        )[TARGET_COL]
+
+        for lag in lags or []:
+            df[f"{TARGET_COL}_lag_{lag}"] = (
+                grouped_target.shift(lag)
+            )
+
+    else:
+        df = df.sort_values(
+            DATETIME_COL
+        ).reset_index(drop=True)
+
+        for lag in lags or []:
+            df[f"{TARGET_COL}_lag_{lag}"] = (
+                df[TARGET_COL].shift(lag)
+            )
 
     return df
 
 
-def add_rolling_features(df: pd.DataFrame, rolling_windows: list) -> pd.DataFrame:
+def add_rolling_features(
+    df: pd.DataFrame,
+    rolling_windows: list
+) -> pd.DataFrame:
     """
-    Add rolling mean and rolling std features.
+    Add leakage-safe rolling mean and standard deviation.
 
-    Important:
-    shift(1) avoids leakage from the current target value.
+    Pokémon rolling features are calculated independently per card.
     """
 
     df = df.copy()
 
-    for window in rolling_windows or []:
-        shifted_target = df[TARGET_COL].shift(1)
+    if "card_id" in df.columns:
+        df = df.sort_values(
+            ["card_id", DATETIME_COL]
+        ).reset_index(drop=True)
 
-        df[f"{TARGET_COL}_roll_mean_{window}"] = (
-            shifted_target.rolling(window).mean()
-        )
+        for window in rolling_windows or []:
+            shifted = df.groupby(
+                "card_id",
+                sort=False
+            )[TARGET_COL].shift(1)
 
-        df[f"{TARGET_COL}_roll_std_{window}"] = (
-            shifted_target.rolling(window).std()
-        )
+            df[f"{TARGET_COL}_roll_mean_{window}"] = (
+                shifted.groupby(df["card_id"])
+                .transform(
+                    lambda x: x.rolling(window).mean()
+                )
+            )
+
+            df[f"{TARGET_COL}_roll_std_{window}"] = (
+                shifted.groupby(df["card_id"])
+                .transform(
+                    lambda x: x.rolling(window).std()
+                )
+            )
+
+    else:
+        shifted = df[TARGET_COL].shift(1)
+
+        for window in rolling_windows or []:
+            df[f"{TARGET_COL}_roll_mean_{window}"] = (
+                shifted.rolling(window).mean()
+            )
+
+            df[f"{TARGET_COL}_roll_std_{window}"] = (
+                shifted.rolling(window).std()
+            )
 
     return df
 
@@ -350,16 +408,52 @@ def evaluate_pipeline(
     # -------------------------------------------------------------
     # 8. Temporal train/test split
     # -------------------------------------------------------------
-    split = int(0.8 * len(y))
+    # split = int(0.8 * len(y))
 
-    y_train, y_test = y[:split], y[split:]
+    # y_train, y_test = y[:split], y[split:]
 
-    if X is not None:
-        X_train, X_test = X[:split], X[split:]
+    # if X is not None:
+    #     X_train, X_test = X[:split], X[split:]
+    # else:
+    #     X_train = X_test = None
+
+    # train_df = df.iloc[:split].copy()
+
+    unique_dates = (
+    df[DATETIME_COL]
+    .drop_duplicates()
+    .sort_values()
+    .reset_index(drop=True)
+    )
+
+    date_split_index = int(0.8 * len(unique_dates))
+
+    if date_split_index <= 0 or date_split_index >= len(unique_dates):
+        raise ValueError(
+            "Not enough distinct dates for temporal train/test split."
+        )
+
+    test_start_date = unique_dates.iloc[date_split_index]
+
+    train_mask = df[DATETIME_COL] < test_start_date
+    test_mask = df[DATETIME_COL] >= test_start_date
+
+    train_df = df.loc[train_mask].copy()
+    test_df = df.loc[test_mask].copy()
+
+    if train_df.empty or test_df.empty:
+        raise ValueError(
+            "Temporal split produced an empty training or test set."
+        )
+
+    y_train = train_df[TARGET_COL].values.astype(float)
+    y_test = test_df[TARGET_COL].values.astype(float)
+
+    if feature_cols:
+        X_train = train_df[feature_cols].values.astype(float)
+        X_test = test_df[feature_cols].values.astype(float)
     else:
         X_train = X_test = None
-
-    train_df = df.iloc[:split].copy()
 
     # -------------------------------------------------------------
     # 9. Meta-feature extraction
@@ -495,3 +589,52 @@ def evaluate_pipeline(
     }
 
     return result
+
+def compute_grouped_naive_baseline(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    group_col: str = "card_id"
+) -> np.ndarray:
+    """
+    Persistence baseline for panel time-series data.
+
+    For every card:
+        - first test prediction = last training price of that card
+        - later predictions = previous actual test price of that card
+    """
+
+    predictions = pd.Series(
+        index=test_df.index,
+        dtype=float
+    )
+
+    for card_id, card_test in test_df.groupby(
+        group_col,
+        sort=False
+    ):
+        card_test = card_test.sort_values(DATETIME_COL)
+
+        card_train = train_df[
+            train_df[group_col] == card_id
+        ].sort_values(DATETIME_COL)
+
+        if card_train.empty:
+            predictions.loc[card_test.index] = (
+                train_df[TARGET_COL].iloc[-1]
+            )
+            continue
+
+        last_train_value = card_train[TARGET_COL].iloc[-1]
+
+        card_predictions = np.concatenate(
+            (
+                [last_train_value],
+                card_test[TARGET_COL]
+                .iloc[:-1]
+                .values
+            )
+        )
+
+        predictions.loc[card_test.index] = card_predictions
+
+    return predictions.loc[test_df.index].values

@@ -17,11 +17,33 @@ def config_generator(scenario: str):
         - model choice
     """
     if scenario == "pokemon":
+        
         data_opts = [
-            {"include_social": False, "include_meta": False, "include_weather": False, "include_holiday": False},
-            {"include_social": True,  "include_meta": False, "include_weather": False, "include_holiday": False},
-            {"include_social": True,  "include_meta": True,  "include_weather": False, "include_holiday": False},
-        ]
+        {
+            "include_social": False,
+            "include_meta": False,
+            "include_weather": False,
+            "include_holiday": False,
+        },
+        {
+            "include_social": True,
+            "include_meta": False,
+            "include_weather": False,
+            "include_holiday": False,
+        },
+        {
+            "include_social": False,
+            "include_meta": True,
+            "include_weather": False,
+            "include_holiday": False,
+        },
+        {
+            "include_social": True,
+            "include_meta": True,
+            "include_weather": False,
+            "include_holiday": False,
+        },
+    ]
 
         preprocessing_opts = [
             {"missing_strategy": "none",        "log": False, "outlier": False, "scale": False, "diff24": False},

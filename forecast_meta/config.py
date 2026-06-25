@@ -32,7 +32,6 @@ CALENDAR_COLS = [
 ]
 
 POKEMON_META_COLS = [
-    "card_id",
     "card_name",
     "rarity",
     "set",
@@ -41,8 +40,13 @@ POKEMON_META_COLS = [
 
 SOCIAL_COLS = [
     "social_index",
-    "twitter_mentions",
-    "google_trends",
+    "social_index_extended",
+    "youtube_video_count",
+    "youtube_video_saturated",
+    "youtube_unique_channel_count",
+    "youtube_api_total_results",
+    "youtube_total_results_log",
+    "youtube_title_card_mentions",
 ]
 
 # -----------------------------
