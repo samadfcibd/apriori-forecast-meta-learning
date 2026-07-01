@@ -45,12 +45,17 @@ def config_generator(scenario: str):
         },
     ]
 
+        # preprocessing_opts = [
+        #     {"missing_strategy": "none",        "log": False, "outlier": False, "scale": False, "diff24": False},
+        #     {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": False},
+        #     {"missing_strategy": "interpolate", "log": False, "outlier": False, "scale": False, "diff24": False},
+        #     {"missing_strategy": "ffill",       "log": True,  "outlier": False, "scale": False, "diff24": False},
+        #     {"missing_strategy": "ffill",       "log": False, "outlier": True,  "scale": False, "diff24": False},
+        # ]
         preprocessing_opts = [
-            {"missing_strategy": "none",        "log": False, "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "interpolate", "log": False, "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "ffill",       "log": True,  "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "ffill",       "log": False, "outlier": True,  "scale": False, "diff24": False},
+            {"missing_strategy": "none",  "log": False, "outlier": False, "scale": False, "diff24": False},
+            {"missing_strategy": "ffill", "log": False, "outlier": False, "scale": False, "diff24": False},
+            {"missing_strategy": "ffill", "log": False, "outlier": True,  "scale": False, "diff24": False},
         ]
 
         feature_opts = [
@@ -89,13 +94,20 @@ def config_generator(scenario: str):
             },
         ]
         
+        # preprocessing_opts = [
+        #     {"missing_strategy": "none",        "log": False, "outlier": False, "scale": False, "diff24": False},
+        #     {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": False},
+        #     {"missing_strategy": "interpolate", "log": False, "outlier": False, "scale": False, "diff24": False},
+        #     {"missing_strategy": "ffill",       "log": False, "outlier": True,  "scale": False, "diff24": False},
+        #     {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": True,  "diff24": False},
+        #     {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": True},
+        # ]
         preprocessing_opts = [
             {"missing_strategy": "none",        "log": False, "outlier": False, "scale": False, "diff24": False},
             {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": False},
             {"missing_strategy": "interpolate", "log": False, "outlier": False, "scale": False, "diff24": False},
             {"missing_strategy": "ffill",       "log": False, "outlier": True,  "scale": False, "diff24": False},
             {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": True,  "diff24": False},
-            {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": True},
         ]
         feature_opts = [
             {"lags": [],             "rolling_windows": []},

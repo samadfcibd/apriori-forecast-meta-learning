@@ -1,0 +1,11 @@
+config_id,scenario,model_name,include_weather,include_holiday,include_social,include_meta,missing_strategy,scale,outlier,log,diff24,n_lags,lags,n_rolling,rolling_windows,predicted_delta_rmse_pct
+43,pokemon,random_forest,0,0,0,0,ffill,0,1,0,0,2,"[7, 14]",2,"[7, 14]",37.3031005859375
+133,pokemon,random_forest,0,0,0,1,ffill,0,1,0,0,2,"[7, 14]",2,"[7, 14]",36.51577377319336
+178,pokemon,random_forest,0,0,1,1,ffill,0,1,0,0,2,"[7, 14]",2,"[7, 14]",35.79096984863281
+42,pokemon,ridge,0,0,0,0,ffill,0,1,0,0,2,"[7, 14]",2,"[7, 14]",35.61153793334961
+132,pokemon,ridge,0,0,0,1,ffill,0,1,0,0,2,"[7, 14]",2,"[7, 14]",35.48142623901367
+177,pokemon,ridge,0,0,1,1,ffill,0,1,0,0,2,"[7, 14]",2,"[7, 14]",35.40645980834961
+87,pokemon,ridge,0,0,1,0,ffill,0,1,0,0,2,"[7, 14]",2,"[7, 14]",35.076358795166016
+88,pokemon,random_forest,0,0,1,0,ffill,0,1,0,0,2,"[7, 14]",2,"[7, 14]",34.665550231933594
+84,pokemon,ridge,0,0,1,0,ffill,0,1,0,0,2,"[1, 7]",1,[7],32.39445114135742
+174,pokemon,ridge,0,0,1,1,ffill,0,1,0,0,2,"[1, 7]",1,[7],32.199989318847656

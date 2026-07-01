@@ -524,7 +524,28 @@ def evaluate_pipeline(
     rmse_val = calculate_rmse(y_test, y_pred)
     mae_val = mean_absolute_error(y_test, y_pred)
 
-    y_naive = compute_naive_baseline(y_train, y_test)
+    # if "card_id" in train_df.columns and "card_id" in test_df.columns:
+    #     y_naive = compute_grouped_naive_baseline(
+    #         train_df=train_df,
+    #         test_df=test_df,
+    #         group_col="card_id"
+    #     )
+    # else:
+    #     y_naive = compute_naive_baseline(
+    #         y_train,
+    #         y_test
+    #     )
+    # baseline_rmse = calculate_rmse(y_test, y_naive)
+
+    if "card_id" in train_df.columns and "card_id" in test_df.columns:
+        y_naive = compute_grouped_naive_baseline(
+            train_df=train_df,
+            test_df=test_df,
+            group_col="card_id"
+        )
+    else:
+        y_naive = compute_naive_baseline(y_train, y_test)
+
     baseline_rmse = calculate_rmse(y_test, y_naive)
 
     delta_rmse = baseline_rmse - rmse_val

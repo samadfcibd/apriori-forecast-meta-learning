@@ -234,8 +234,25 @@ def prepare_meta_feature_input_for_recommendation(
     # 9. Temporal train split
     # Meta-features during training were extracted from train_df only.
     # -------------------------------------------------------------
-    split = int(0.8 * len(df))
-    train_df = df.iloc[:split].copy()
+    unique_dates = (
+        df[DATETIME_COL]
+        .drop_duplicates()
+        .sort_values()
+        .reset_index(drop=True)
+    )
+
+    date_split_index = int(0.8 * len(unique_dates))
+
+    if date_split_index <= 0 or date_split_index >= len(unique_dates):
+        raise ValueError(
+            "Not enough distinct dates for recommendation temporal split."
+        )
+
+    test_start_date = unique_dates.iloc[date_split_index]
+
+    train_df = df.loc[
+        df[DATETIME_COL] < test_start_date
+    ].copy()
 
     real_external_cols_for_train = [
         c for c in real_external_cols

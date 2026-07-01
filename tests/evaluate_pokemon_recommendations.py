@@ -7,6 +7,7 @@ from forecast_meta.etl import load_data
 from forecast_meta.recommender import recommend_pipelines
 from forecast_meta.storage import engine
 
+EXPERIMENT_ID = "pokemon_final_2026_06_28"
 
 def main():
     df = load_data("pokemon")
@@ -25,12 +26,13 @@ def main():
     )
 
     actual = pd.read_sql(
-        """
+        f"""
         SELECT
             config_id,
             delta_rmse_pct AS actual_delta_rmse_pct
         FROM performance
         WHERE scenario = 'pokemon'
+        AND experiment_id = '{EXPERIMENT_ID}'
         """,
         engine
     )
