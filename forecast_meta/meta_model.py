@@ -1,32 +1,16 @@
 # forecast_meta/meta_model.py
 
 import os
+
 import joblib
 import numpy as np
 import pandas as pd
-
-from sqlalchemy import create_engine
-from urllib.parse import quote_plus
 
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_squared_error, mean_absolute_error
 from xgboost import XGBRegressor
 
-from forecast_meta.config import (
-    MYSQL_USER,
-    MYSQL_PASSWORD,
-    MYSQL_HOST,
-    MYSQL_PORT,
-    MYSQL_DB,
-)
-
-
-DATABASE_URL = (
-    f"mysql+pymysql://{MYSQL_USER}:{quote_plus(MYSQL_PASSWORD)}"
-    f"@{MYSQL_HOST}:{MYSQL_PORT}/{MYSQL_DB}"
-)
-
-engine = create_engine(DATABASE_URL)
+from forecast_meta.storage import engine
 
 
 def calculate_rmse(y_true, y_pred):
@@ -108,15 +92,23 @@ def train_meta_model(
     print("=" * 80)
 
     if len(df) < 50:
-        print("WARNING: Very few rows. This is okay for testing, but not reliable for final thesis results.")
+        print(
+            "WARNING: Very few rows. This is okay for testing, "
+            "but not reliable for final thesis results."
+        )
 
     if target_col not in df.columns:
-        raise ValueError(f"Target column '{target_col}' not found in performance table.")
+        raise ValueError(
+            f"Target column '{target_col}' not found in performance table."
+        )
 
     feature_cols = get_meta_feature_columns(df)
 
     if not feature_cols:
-        raise ValueError("No meta-feature columns found. Expected columns starting with meta_, ts_, or cfg_.")
+        raise ValueError(
+            "No meta-feature columns found. Expected columns starting "
+            "with meta_, ts_, or cfg_."
+        )
 
     print(f"Number of meta-model features: {len(feature_cols)}")
 
@@ -135,7 +127,7 @@ def train_meta_model(
         X,
         y,
         test_size=0.2,
-        random_state=42
+        random_state=42,
     )
 
     meta_model = XGBRegressor(
@@ -145,7 +137,7 @@ def train_meta_model(
         subsample=0.8,
         colsample_bytree=0.8,
         objective="reg:squarederror",
-        random_state=42
+        random_state=42,
     )
 
     meta_model.fit(X_train, y_train)
@@ -181,10 +173,13 @@ def train_meta_model(
     # Save feature importance
     importance_df = pd.DataFrame({
         "feature": feature_cols,
-        "importance": meta_model.feature_importances_
+        "importance": meta_model.feature_importances_,
     }).sort_values("importance", ascending=False)
 
-    importance_path = os.path.join(output_dir, "meta_feature_importance.csv")
+    importance_path = os.path.join(
+        output_dir,
+        "meta_feature_importance.csv",
+    )
     importance_df.to_csv(importance_path, index=False)
 
     print(f"  {importance_path}")
