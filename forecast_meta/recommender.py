@@ -5,11 +5,17 @@ import numpy as np
 import pandas as pd
 
 from forecast_meta.config import (
+    META_FEATURE_COLUMNS_FILE,
+    META_MODEL_FILE,
+    MIN_ROWS_AFTER_PREPROCESS,
     TARGET_COL,
     DATETIME_COL,
     WEATHER_COLS,
     SOCIAL_COLS,
     POKEMON_META_COLS,
+    TRAIN_RATIO,
+    WEEKEND_COL,
+    SCENARIO_POKEMON,
 )
 
 from forecast_meta.meta_features import build_meta_feature_row
@@ -102,7 +108,7 @@ def make_effective_config(df: pd.DataFrame, config: dict) -> dict:
     has_weather = any(c in df.columns for c in WEATHER_COLS)
     has_social = any(c in df.columns for c in SOCIAL_COLS)
     has_meta = any(c in df.columns for c in POKEMON_META_COLS)
-    has_holiday = "is_weekend" in df.columns
+    has_holiday = WEEKEND_COL in df.columns
 
     if not has_weather:
         effective_config["include_weather"] = False
@@ -123,8 +129,8 @@ def make_effective_config(df: pd.DataFrame, config: dict) -> dict:
 # Meta-model loading
 # ---------------------------------------------------------------------
 def load_meta_model(
-    model_path: str = "outputs/meta_model.pkl",
-    columns_path: str = "outputs/meta_feature_columns.pkl"
+    model_path: str = META_MODEL_FILE,
+    columns_path: str = META_FEATURE_COLUMNS_FILE
 ):
     """
     Load trained meta-model and meta-feature column order.
@@ -219,7 +225,7 @@ def prepare_meta_feature_input_for_recommendation(
     # -------------------------------------------------------------
     df = df.dropna().reset_index(drop=True)
 
-    if len(df) < 30:
+    if len(df) < MIN_ROWS_AFTER_PREPROCESS:
         raise ValueError(
             "Not enough rows after recommendation preprocessing."
         )
@@ -241,7 +247,7 @@ def prepare_meta_feature_input_for_recommendation(
         .reset_index(drop=True)
     )
 
-    date_split_index = int(0.8 * len(unique_dates))
+    date_split_index = int(TRAIN_RATIO * len(unique_dates))
 
     if date_split_index <= 0 or date_split_index >= len(unique_dates):
         raise ValueError(
@@ -614,7 +620,7 @@ def compare_holiday_usefulness(
 
 def compare_social_data_usefulness(
     df: pd.DataFrame,
-    scenario: str = "pokemon",
+    scenario: str = SCENARIO_POKEMON,
     top_k: int = 10000,
     allowed_models=None,
     target_col: str = TARGET_COL,
@@ -679,7 +685,7 @@ def compare_social_data_usefulness(
 
 def compare_metadata_usefulness(
     df: pd.DataFrame,
-    scenario: str = "pokemon",
+    scenario: str = SCENARIO_POKEMON,
     top_k: int = 10000,
     allowed_models=None,
     target_col: str = TARGET_COL,

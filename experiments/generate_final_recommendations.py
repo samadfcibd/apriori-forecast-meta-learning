@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import argparse
+
 from forecast_meta.etl import load_data
 
 from forecast_meta.recommender import (
@@ -11,15 +13,16 @@ from forecast_meta.recommender import (
 )
 
 
-ALLOWED_MODELS = [
-    "ridge",
-    "random_forest",
-    "xgboost",
-]
+from forecast_meta.config import (
+    FINAL_RECOMMENDATION_DIR, TARGET_COL, DATETIME_COL, MODEL_NAMES, SCENARIO_ELECTRICITY,
+    SCENARIO_POKEMON,
+)
+
+ALLOWED_MODELS = MODEL_NAMES
 
 TOP_K = 10
 
-OUTPUT_DIR = Path("outputs/final_recommendations")
+OUTPUT_DIR = FINAL_RECOMMENDATION_DIR
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -54,8 +57,8 @@ def print_config(config):
 
 def show_recommendations(
     scenario,
-    target_col="target",
-    datetime_col="Start date",
+    target_col=TARGET_COL,
+    datetime_col=DATETIME_COL,
 ):
     print("\n" + "=" * 100)
     print(f"FINAL RECOMMENDATIONS FOR SCENARIO: {scenario.upper()}")
@@ -128,10 +131,10 @@ def show_electricity_usefulness(df):
 
     result = compare_external_data_usefulness(
         df=df,
-        scenario="electricity",
+        scenario=SCENARIO_ELECTRICITY,
         allowed_models=ALLOWED_MODELS,
-        target_col="target",
-        datetime_col="Start date",
+        target_col=TARGET_COL,
+        datetime_col=DATETIME_COL,
     )
 
     print("\nBest without external data:")
@@ -158,10 +161,10 @@ def show_pokemon_usefulness(df):
 
     social_result = compare_social_data_usefulness(
         df=df,
-        scenario="pokemon",
+        scenario=SCENARIO_POKEMON,
         allowed_models=ALLOWED_MODELS,
-        target_col="target",
-        datetime_col="Start date",
+        target_col=TARGET_COL,
+        datetime_col=DATETIME_COL,
     )
 
     print("\nBest without social:")
@@ -186,10 +189,10 @@ def show_pokemon_usefulness(df):
 
     metadata_result = compare_metadata_usefulness(
         df=df,
-        scenario="pokemon",
+        scenario=SCENARIO_POKEMON,
         allowed_models=ALLOWED_MODELS,
-        target_col="target",
-        datetime_col="Start date",
+        target_col=TARGET_COL,
+        datetime_col=DATETIME_COL,
     )
 
     print("\nBest without metadata:")
@@ -209,27 +212,50 @@ def show_pokemon_usefulness(df):
     )
 
 
+def parse_args():
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--scenario",
+        choices=[
+            SCENARIO_ELECTRICITY,
+            SCENARIO_POKEMON,
+            "both",
+        ],
+        default="both",
+        help=(
+            "Choose which scenario to generate recommendations for. "
+            "Options: electricity, pokemon, both. Default: both."
+        ),
+    )
+
+    return parser.parse_args()
+
+
 def main():
-    electricity_df, _ = show_recommendations(
-        scenario="electricity",
-        target_col="target",
-        datetime_col="Start date",
-    )
+    args = parse_args()
 
-    show_electricity_usefulness(electricity_df)
+    if args.scenario in [SCENARIO_ELECTRICITY, "both"]:
+        electricity_df, _ = show_recommendations(
+            scenario=SCENARIO_ELECTRICITY,
+            target_col=TARGET_COL,
+            datetime_col=DATETIME_COL,
+        )
 
-    pokemon_df, _ = show_recommendations(
-        scenario="pokemon",
-        target_col="target",
-        datetime_col="Start date",
-    )
+        show_electricity_usefulness(electricity_df)
 
-    show_pokemon_usefulness(pokemon_df)
+    if args.scenario in [SCENARIO_POKEMON, "both"]:
+        pokemon_df, _ = show_recommendations(
+            scenario=SCENARIO_POKEMON,
+            target_col=TARGET_COL,
+            datetime_col=DATETIME_COL,
+        )
+
+        show_pokemon_usefulness(pokemon_df)
 
     print("\n" + "=" * 100)
     print("FINAL RECOMMENDATION GENERATION COMPLETE")
     print("=" * 100)
-
 
 if __name__ == "__main__":
     main()

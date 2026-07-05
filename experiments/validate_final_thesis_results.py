@@ -2,18 +2,30 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sqlalchemy import text
 
 from forecast_meta.pipeline_gen import config_generator
-from forecast_meta.storage import engine
+from forecast_meta.storage import engine, get_database_backend, get_database_url
+
+from forecast_meta.config import (
+    PERFORMANCE_TABLE,
+    SCENARIO_ELECTRICITY,
+    SCENARIO_POKEMON,
+    FINAL_RECOMMENDATION_DIR,
+)
 
 
-EXPERIMENT_ID = "thesis_final_20260629"
+SCENARIOS = [
+    SCENARIO_ELECTRICITY,
+    SCENARIO_POKEMON,
+]
 
-SCENARIOS = ["electricity", "pokemon"]
-
-RECOMMENDATION_DIR = Path("outputs/final_recommendations")
+RECOMMENDATION_DIR = FINAL_RECOMMENDATION_DIR
 
 
+# ---------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------
 def safe_corr(a, b):
     a = pd.Series(a).astype(float)
     b = pd.Series(b).astype(float)
@@ -27,54 +39,172 @@ def safe_corr(a, b):
     return a.corr(b)
 
 
-def load_actual_results(scenario):
-    query = f"""
-    SELECT
-        config_id,
-        scenario,
-        model_name,
-        include_weather,
-        include_holiday,
-        include_social,
-        include_meta,
-        missing_strategy,
-        scale,
-        outlier,
-        log,
-        diff24,
-        n_lags,
-        n_rolling,
-        rmse,
-        mae,
-        baseline_rmse,
-        delta_rmse,
-        delta_rmse_pct AS actual_delta_rmse_pct
-    FROM performance
-    WHERE experiment_id = '{EXPERIMENT_ID}'
-    AND scenario = '{scenario}'
+def select_latest_result_per_config(actual: pd.DataFrame, scenario: str) -> pd.DataFrame:
+    """
+    The experiment may have been run in batches or repeated with random
+    experiment IDs. For validation we need exactly one actual result per
+    scenario/config_id, because the recommendation file has one predicted
+    value per config_id.
+
+    Rule:
+        - use all rows for the scenario;
+        - if a config_id appears multiple times, keep the latest row by
+          run_timestamp;
+        - if run_timestamp is not usable, keep the last inserted/read row.
     """
 
-    actual = pd.read_sql(query, engine)
+    if actual.empty:
+        return actual
+
+    actual = actual.copy()
+    actual["_row_order"] = np.arange(len(actual))
+
+    if "run_timestamp" in actual.columns:
+        actual["_run_timestamp_sort"] = pd.to_datetime(
+            actual["run_timestamp"],
+            errors="coerce",
+        )
+    else:
+        actual["_run_timestamp_sort"] = pd.NaT
+
+    duplicated_count = int(actual.duplicated(subset=["config_id"]).sum())
+
+    if duplicated_count > 0:
+        print(
+            f"WARNING: {scenario} has repeated config_id rows "
+            f"({duplicated_count} duplicate rows). "
+            "Keeping the latest row per config_id for validation."
+        )
+
+    actual = (
+        actual.sort_values(
+            ["config_id", "_run_timestamp_sort", "_row_order"],
+            ascending=[True, True, True],
+        )
+        .groupby("config_id", as_index=False)
+        .tail(1)
+        .sort_values("config_id")
+        .reset_index(drop=True)
+    )
+
+    actual = actual.drop(
+        columns=["_row_order", "_run_timestamp_sort"],
+        errors="ignore",
+    )
+
+    return actual
+
+
+# ---------------------------------------------------------------------
+# Data loading
+# ---------------------------------------------------------------------
+def load_actual_results(scenario):
+    """
+    Load actual experiment results for a scenario from all available rows.
+
+    Important:
+    This intentionally does NOT filter by experiment_id. The final experiment
+    may have been generated in batches with random experiment IDs. Validation
+    should therefore work from all available performance rows.
+    """
+
+    query = text(f"""
+        SELECT
+            experiment_id,
+            run_timestamp,
+            config_id,
+            scenario,
+            model_name,
+            include_weather,
+            include_holiday,
+            include_social,
+            include_meta,
+            missing_strategy,
+            scale,
+            outlier,
+            log,
+            diff24,
+            n_lags,
+            n_rolling,
+            rmse,
+            mae,
+            baseline_rmse,
+            delta_rmse,
+            delta_rmse_pct AS actual_delta_rmse_pct
+        FROM {PERFORMANCE_TABLE}
+        WHERE scenario = :scenario
+    """)
+
+    actual_raw = pd.read_sql(
+        query,
+        engine,
+        params={"scenario": scenario},
+    )
+
+    print("\n" + "=" * 100)
+    print(f"ACTUAL RESULT LOADING: {scenario.upper()}")
+    print("=" * 100)
+    print(f"Raw DB rows for scenario: {len(actual_raw)}")
+
+    if not actual_raw.empty and "experiment_id" in actual_raw.columns:
+        print("Rows by experiment_id:")
+        print(
+            actual_raw.groupby("experiment_id")
+            .size()
+            .sort_values(ascending=False)
+            .to_string()
+        )
+
+    actual = select_latest_result_per_config(
+        actual_raw,
+        scenario=scenario,
+    )
+
+    print(f"Rows after keeping one per config_id: {len(actual)}")
 
     return actual
 
 
 def load_predicted_recommendations(scenario):
-    path = (
-        RECOMMENDATION_DIR
-        / f"{scenario}_all_recommendations.csv"
-    )
+    path = RECOMMENDATION_DIR / f"{scenario}_all_recommendations.csv"
 
     if not path.exists():
         raise FileNotFoundError(
-            f"Recommendation file not found: {path}"
+            f"Recommendation file not found: {path}\n"
+            "Run this first:\n"
+            f"  python3 -m experiments.generate_final_recommendations_fast --scenario {scenario}"
         )
 
     predicted = pd.read_csv(path)
 
+    # Safety: recommendations should already be unique, but keep the best
+    # predicted row if duplicates exist.
+    duplicated_count = int(predicted.duplicated(subset=["config_id"]).sum())
+
+    if duplicated_count > 0:
+        print(
+            f"WARNING: {scenario} recommendation file has "
+            f"{duplicated_count} duplicate config_id rows. "
+            "Keeping the highest predicted value per config_id."
+        )
+
+        predicted = (
+            predicted.sort_values(
+                "predicted_delta_rmse_pct",
+                ascending=False,
+            )
+            .groupby("config_id", as_index=False)
+            .head(1)
+            .sort_values("config_id")
+            .reset_index(drop=True)
+        )
+
     return predicted
 
 
+# ---------------------------------------------------------------------
+# Validation checks
+# ---------------------------------------------------------------------
 def validate_completeness(scenario, actual, predicted):
     expected_configs = len(config_generator(scenario))
 
@@ -83,10 +213,10 @@ def validate_completeness(scenario, actual, predicted):
     print("=" * 100)
 
     print(f"Expected configs: {expected_configs}")
-    print(f"Actual DB rows: {len(actual)}")
+    print(f"Actual rows after deduplication: {len(actual)}")
     print(
         "Distinct actual config IDs: "
-        f"{actual['config_id'].nunique()}"
+        f"{actual['config_id'].nunique() if 'config_id' in actual.columns else 0}"
     )
     print(f"Recommendation rows: {len(predicted)}")
     print(
@@ -94,18 +224,33 @@ def validate_completeness(scenario, actual, predicted):
         f"{predicted['config_id'].nunique()}"
     )
 
-    null_actual = actual[
-        [
-            "rmse",
-            "mae",
-            "baseline_rmse",
-            "delta_rmse",
-            "actual_delta_rmse_pct",
-        ]
-    ].isna().sum()
+    required_actual_cols = [
+        "rmse",
+        "mae",
+        "baseline_rmse",
+        "delta_rmse",
+        "actual_delta_rmse_pct",
+    ]
+
+    missing_actual_cols = [
+        col for col in required_actual_cols
+        if col not in actual.columns
+    ]
+
+    if missing_actual_cols:
+        raise ValueError(
+            f"Actual results are missing required columns: {missing_actual_cols}"
+        )
+
+    null_actual = actual[required_actual_cols].isna().sum()
 
     print("\nNull values in actual performance columns:")
     print(null_actual.to_string())
+
+    if "predicted_delta_rmse_pct" not in predicted.columns:
+        raise ValueError(
+            "Recommendation file is missing predicted_delta_rmse_pct."
+        )
 
     null_pred = int(
         predicted["predicted_delta_rmse_pct"]
@@ -124,6 +269,8 @@ def validate_completeness(scenario, actual, predicted):
 
     missing_actual = sorted(expected_ids - actual_ids)
     missing_predicted = sorted(expected_ids - predicted_ids)
+    extra_actual = sorted(actual_ids - expected_ids)
+    extra_predicted = sorted(predicted_ids - expected_ids)
 
     print(
         "\nMissing actual config IDs: "
@@ -135,6 +282,16 @@ def validate_completeness(scenario, actual, predicted):
         f"{missing_predicted[:20]}"
     )
 
+    print(
+        "Extra actual config IDs: "
+        f"{extra_actual[:20]}"
+    )
+
+    print(
+        "Extra predicted config IDs: "
+        f"{extra_predicted[:20]}"
+    )
+
     passed = bool(
         len(actual) == expected_configs
         and actual["config_id"].nunique() == expected_configs
@@ -142,6 +299,8 @@ def validate_completeness(scenario, actual, predicted):
         and predicted["config_id"].nunique() == expected_configs
         and len(missing_actual) == 0
         and len(missing_predicted) == 0
+        and len(extra_actual) == 0
+        and len(extra_predicted) == 0
         and int(null_actual.sum()) == 0
         and null_pred == 0
     )
@@ -156,7 +315,7 @@ def validate_prediction_quality(scenario, actual, predicted):
         actual,
         on="config_id",
         how="inner",
-        suffixes=("_pred", "_actual")
+        suffixes=("_pred", "_actual"),
     )
 
     if comparison.empty:
@@ -178,17 +337,17 @@ def validate_prediction_quality(scenario, actual, predicted):
     pearson = safe_corr(y_actual, y_pred)
     spearman = safe_corr(
         y_actual.rank(),
-        y_pred.rank()
+        y_pred.rank(),
     )
 
     actual_sorted = comparison.sort_values(
         "actual_delta_rmse_pct",
-        ascending=False
+        ascending=False,
     ).reset_index(drop=True)
 
     predicted_sorted = comparison.sort_values(
         "predicted_delta_rmse_pct",
-        ascending=False
+        ascending=False,
     ).reset_index(drop=True)
 
     actual_top_10 = set(
@@ -212,8 +371,7 @@ def validate_prediction_quality(scenario, actual, predicted):
 
     predicted_best_actual_rank = int(
         actual_sorted.index[
-            actual_sorted["config_id"]
-            == predicted_best_config_id
+            actual_sorted["config_id"] == predicted_best_config_id
         ][0]
     ) + 1
 
@@ -308,6 +466,9 @@ def validate_prediction_quality(scenario, actual, predicted):
     }
 
 
+# ---------------------------------------------------------------------
+# External-data usefulness
+# ---------------------------------------------------------------------
 def best_by_condition(df, value_col, condition):
     subset = df[condition].copy()
 
@@ -316,7 +477,7 @@ def best_by_condition(df, value_col, condition):
 
     return subset.sort_values(
         value_col,
-        ascending=False
+        ascending=False,
     ).iloc[0]
 
 
@@ -325,7 +486,7 @@ def validate_external_usefulness(scenario, comparison):
     print(f"EXTERNAL DATA USEFULNESS CHECK: {scenario.upper()}")
     print("=" * 100)
 
-    if scenario == "electricity":
+    if scenario == SCENARIO_ELECTRICITY:
         checks = [
             (
                 "weather",
@@ -334,7 +495,7 @@ def validate_external_usefulness(scenario, comparison):
             )
         ]
 
-    elif scenario == "pokemon":
+    elif scenario == SCENARIO_POKEMON:
         checks = [
             (
                 "social",
@@ -355,35 +516,32 @@ def validate_external_usefulness(scenario, comparison):
         predicted_without = best_by_condition(
             comparison,
             "predicted_delta_rmse_pct",
-            without_condition
+            without_condition,
         )
 
         predicted_with = best_by_condition(
             comparison,
             "predicted_delta_rmse_pct",
-            with_condition
+            with_condition,
         )
 
         actual_without = best_by_condition(
             comparison,
             "actual_delta_rmse_pct",
-            without_condition
+            without_condition,
         )
 
         actual_with = best_by_condition(
             comparison,
             "actual_delta_rmse_pct",
-            with_condition
+            with_condition,
         )
 
         print("\n" + "-" * 100)
         print(f"{name.upper()} USEFULNESS")
         print("-" * 100)
 
-        if (
-            predicted_without is not None
-            and predicted_with is not None
-        ):
+        if predicted_without is not None and predicted_with is not None:
             predicted_gain = (
                 predicted_with["predicted_delta_rmse_pct"]
                 - predicted_without["predicted_delta_rmse_pct"]
@@ -391,10 +549,7 @@ def validate_external_usefulness(scenario, comparison):
         else:
             predicted_gain = None
 
-        if (
-            actual_without is not None
-            and actual_with is not None
-        ):
+        if actual_without is not None and actual_with is not None:
             actual_gain = (
                 actual_with["actual_delta_rmse_pct"]
                 - actual_without["actual_delta_rmse_pct"]
@@ -418,7 +573,19 @@ def validate_external_usefulness(scenario, comparison):
             )
 
 
+# ---------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------
 def main():
+    print("=" * 100)
+    print("FINAL THESIS VALIDATION")
+    print("Using all available performance rows; no experiment_id filter.")
+    print(f"Database backend: {get_database_backend()}")
+    print(f"Database URL: {get_database_url()}")
+    print(f"Performance table: {PERFORMANCE_TABLE}")
+    print(f"Recommendation dir: {RECOMMENDATION_DIR}")
+    print("=" * 100)
+
     all_passed = True
     summary_rows = []
 
@@ -429,7 +596,7 @@ def main():
         completeness_passed = validate_completeness(
             scenario,
             actual,
-            predicted
+            predicted,
         )
 
         all_passed = all_passed and completeness_passed
@@ -437,12 +604,12 @@ def main():
         quality = validate_prediction_quality(
             scenario,
             actual,
-            predicted
+            predicted,
         )
 
         validate_external_usefulness(
             scenario,
-            quality["comparison"]
+            quality["comparison"],
         )
 
         summary_rows.append({
@@ -455,21 +622,18 @@ def main():
             "top_10_overlap": quality["top_10_overlap"],
             "actual_best_config": quality["actual_best_config"],
             "predicted_best_config": quality["predicted_best_config"],
-            "predicted_best_actual_rank": (
-                quality["predicted_best_actual_rank"]
-            ),
-            "recommendation_regret": (
-                quality["recommendation_regret"]
-            ),
+            "predicted_best_actual_rank": quality[
+                "predicted_best_actual_rank"
+            ],
+            "recommendation_regret": quality[
+                "recommendation_regret"
+            ],
         })
 
     summary = pd.DataFrame(summary_rows)
 
-    output_path = (
-        "outputs/final_recommendations/"
-        "final_validation_summary.csv"
-    )
-
+    RECOMMENDATION_DIR.mkdir(parents=True, exist_ok=True)
+    output_path = RECOMMENDATION_DIR / "final_validation_summary.csv"
     summary.to_csv(output_path, index=False)
 
     print("\n" + "=" * 100)

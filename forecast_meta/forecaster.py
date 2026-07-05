@@ -14,11 +14,18 @@ import statsmodels.api as sm
 from statsmodels.tsa.arima.model import ARIMA
 
 from forecast_meta.config import (
+    MIN_ROWS_AFTER_PREPROCESS,
     TARGET_COL,
     DATETIME_COL,
     WEATHER_COLS,
     POKEMON_META_COLS,
     SOCIAL_COLS,
+    TRAIN_RATIO,
+    PANEL_GROUP_COL,
+    WEEKEND_COL,
+    ALL_CALENDAR_COLS,
+    OUTLIER_LOWER_QUANTILE,
+    OUTLIER_UPPER_QUANTILE,
 )
 
 
@@ -60,7 +67,7 @@ def apply_data_source_selection(df: pd.DataFrame, config: dict) -> pd.DataFrame:
     # We keep hour/dayofweek/month as basic time features.
     # We remove is_weekend only when include_holiday is False.
     if not config.get("include_holiday", False):
-        df = df.drop(columns=["is_weekend"], errors="ignore")
+        df = df.drop(columns=[WEEKEND_COL], errors="ignore")
 
     # Social data, mainly for Pokémon scenario
     if not config.get("include_social", False):
@@ -73,7 +80,7 @@ def apply_data_source_selection(df: pd.DataFrame, config: dict) -> pd.DataFrame:
     if not config.get("include_meta", False):
         removable_meta_cols = [
             c for c in POKEMON_META_COLS
-            if c != "card_id" and c in df.columns
+            if c in df.columns
         ]
 
         df = df.drop(
@@ -109,10 +116,7 @@ def detect_real_external_columns(df: pd.DataFrame) -> list:
     base_cols = {
         DATETIME_COL,
         TARGET_COL,
-        "hour",
-        "dayofweek",
-        "month",
-        "is_weekend",
+        *ALL_CALENDAR_COLS,
     }
 
     external_cols = []
@@ -175,8 +179,8 @@ def apply_target_outlier_clipping(df: pd.DataFrame) -> pd.DataFrame:
 
     df = df.copy()
 
-    lower = df[TARGET_COL].quantile(0.01)
-    upper = df[TARGET_COL].quantile(0.99)
+    lower = df[TARGET_COL].quantile(OUTLIER_LOWER_QUANTILE)
+    upper = df[TARGET_COL].quantile(OUTLIER_UPPER_QUANTILE)
 
     df[TARGET_COL] = df[TARGET_COL].clip(lower, upper)
 
@@ -196,15 +200,12 @@ def add_lag_features(df: pd.DataFrame, lags: list) -> pd.DataFrame:
 
     df = df.copy()
 
-    if "card_id" in df.columns:
+    if PANEL_GROUP_COL in df.columns:
         df = df.sort_values(
-            ["card_id", DATETIME_COL]
+            [PANEL_GROUP_COL, DATETIME_COL]
         ).reset_index(drop=True)
 
-        grouped_target = df.groupby(
-            "card_id",
-            sort=False
-        )[TARGET_COL]
+        grouped_target = df.groupby(PANEL_GROUP_COL, sort=False)[TARGET_COL]
 
         for lag in lags or []:
             df[f"{TARGET_COL}_lag_{lag}"] = (
@@ -236,26 +237,23 @@ def add_rolling_features(
 
     df = df.copy()
 
-    if "card_id" in df.columns:
+    if PANEL_GROUP_COL in df.columns:
         df = df.sort_values(
-            ["card_id", DATETIME_COL]
+            [PANEL_GROUP_COL, DATETIME_COL]
         ).reset_index(drop=True)
 
         for window in rolling_windows or []:
-            shifted = df.groupby(
-                "card_id",
-                sort=False
-            )[TARGET_COL].shift(1)
+            shifted = df.groupby(PANEL_GROUP_COL, sort=False)[TARGET_COL].shift(1)
 
             df[f"{TARGET_COL}_roll_mean_{window}"] = (
-                shifted.groupby(df["card_id"])
+                shifted.groupby(df[PANEL_GROUP_COL])
                 .transform(
                     lambda x: x.rolling(window).mean()
                 )
             )
 
             df[f"{TARGET_COL}_roll_std_{window}"] = (
-                shifted.groupby(df["card_id"])
+                shifted.groupby(df[PANEL_GROUP_COL])
                 .transform(
                     lambda x: x.rolling(window).std()
                 )
@@ -385,7 +383,7 @@ def evaluate_pipeline(
     # Drop rows created by lag/diff/rolling
     df = df.dropna().reset_index(drop=True)
 
-    if len(df) < 30:
+    if len(df) < MIN_ROWS_AFTER_PREPROCESS:
         raise ValueError("Not enough rows after preprocessing.")
 
     # Encode categorical/non-numeric features
@@ -408,16 +406,6 @@ def evaluate_pipeline(
     # -------------------------------------------------------------
     # 8. Temporal train/test split
     # -------------------------------------------------------------
-    # split = int(0.8 * len(y))
-
-    # y_train, y_test = y[:split], y[split:]
-
-    # if X is not None:
-    #     X_train, X_test = X[:split], X[split:]
-    # else:
-    #     X_train = X_test = None
-
-    # train_df = df.iloc[:split].copy()
 
     unique_dates = (
     df[DATETIME_COL]
@@ -426,7 +414,7 @@ def evaluate_pipeline(
     .reset_index(drop=True)
     )
 
-    date_split_index = int(0.8 * len(unique_dates))
+    date_split_index = int(TRAIN_RATIO * len(unique_dates))
 
     if date_split_index <= 0 or date_split_index >= len(unique_dates):
         raise ValueError(
@@ -537,11 +525,11 @@ def evaluate_pipeline(
     #     )
     # baseline_rmse = calculate_rmse(y_test, y_naive)
 
-    if "card_id" in train_df.columns and "card_id" in test_df.columns:
+    if PANEL_GROUP_COL in train_df.columns and PANEL_GROUP_COL in test_df.columns:
         y_naive = compute_grouped_naive_baseline(
             train_df=train_df,
             test_df=test_df,
-            group_col="card_id"
+            group_col=PANEL_GROUP_COL
         )
     else:
         y_naive = compute_naive_baseline(y_train, y_test)
@@ -614,7 +602,7 @@ def evaluate_pipeline(
 def compute_grouped_naive_baseline(
     train_df: pd.DataFrame,
     test_df: pd.DataFrame,
-    group_col: str = "card_id"
+    group_col: str = PANEL_GROUP_COL
 ) -> np.ndarray:
     """
     Persistence baseline for panel time-series data.

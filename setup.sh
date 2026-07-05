@@ -1,26 +1,45 @@
-# setup.sh
+#!/usr/bin/env bash
 
-#!/bin/bash
+set -euo pipefail
 
-echo "🚀 Setting up project..."
+echo "============================================================"
+echo "Setting up apriori-forecast-meta-learning"
+echo "============================================================"
 
-# Create virtual environment
+echo ""
+echo "Step 1: Creating virtual environment"
 python3 -m venv venv
 
-# Activate (Linux/macOS)
-source venv/bin/activate
+echo ""
+echo "Step 2: Upgrading pip"
+venv/bin/python -m pip install --upgrade pip
 
-# Upgrade pip
-pip install --upgrade pip
+echo ""
+echo "Step 3: Installing Python dependencies"
+venv/bin/python -m pip install -r requirements.txt
 
-# Install dependencies
-pip install -r requirements.txt
-
-# Create folders if missing
+echo ""
+echo "Step 4: Creating local output folders"
 mkdir -p outputs
-# mkdir -p data/pokemon
-# mkdir -p data/electricity
+mkdir -p outputs/final_recommendations
+mkdir -p outputs/failed_configs
+mkdir -p data/database
 
-echo "✅ Setup complete!"
-echo "👉 Run: source venv/bin/activate"
-echo "👉 Then: ./run.sh"
+echo ""
+echo "============================================================"
+echo "Setup complete"
+echo "============================================================"
+echo ""
+echo "Activate the environment:"
+echo ""
+echo "  Bash/zsh:"
+echo "    source venv/bin/activate"
+echo ""
+echo "  Fish:"
+echo "    source venv/bin/activate.fish"
+echo ""
+echo "Then follow README.md to run the experiment."
+echo ""
+echo "Quick smoke test:"
+echo "  python3 -m experiments.run_experiment --scenario pokemon --max-configs 1"
+echo ""

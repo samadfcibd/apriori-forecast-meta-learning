@@ -1,3 +1,0 @@
-scenario,completeness_passed,mae,rmse,pearson,spearman,top_10_overlap,actual_best_config,predicted_best_config,predicted_best_actual_rank,recommendation_regret
-electricity,True,2.943307024106893,3.9293735800441114,0.9991896729695054,0.9939524733810059,0,334,274,14,0.4831849901827141
-pokemon,True,3.234021875495607,4.302649066483127,0.9991660117589859,0.9886906835991808,8,88,43,2,2.00691785449834

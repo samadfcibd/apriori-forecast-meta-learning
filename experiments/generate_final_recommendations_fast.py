@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+import argparse
 
 from forecast_meta.etl import load_data
 from forecast_meta.recommender import (
@@ -8,16 +9,16 @@ from forecast_meta.recommender import (
     explain_recommendation,
 )
 
+from forecast_meta.config import (
+    FINAL_RECOMMENDATION_DIR, TARGET_COL, DATETIME_COL, MODEL_NAMES, SCENARIO_ELECTRICITY,
+    SCENARIO_POKEMON,
+)
 
-ALLOWED_MODELS = [
-    "ridge",
-    "random_forest",
-    "xgboost",
-]
+ALLOWED_MODELS = MODEL_NAMES
 
 TOP_K = 10
 
-OUTPUT_DIR = Path("outputs/final_recommendations")
+OUTPUT_DIR = FINAL_RECOMMENDATION_DIR
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -295,8 +296,8 @@ def generate_recommendations_for_scenario(
         top_k=10000,   # return all configs, not only top 10
         allowed_models=ALLOWED_MODELS,
         max_configs=None,
-        target_col="target",
-        datetime_col="Start date",
+        target_col=TARGET_COL,
+        datetime_col=DATETIME_COL,
     )
 
     save_recommendations(
@@ -312,35 +313,58 @@ def generate_recommendations_for_scenario(
     return recommendations
 
 
+def parse_args():
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--scenario",
+        choices=[
+            SCENARIO_ELECTRICITY,
+            SCENARIO_POKEMON,
+            "both",
+        ],
+        default="both",
+        help=(
+            "Choose which scenario to generate recommendations for. "
+            "Options: electricity, pokemon, both. Default: both."
+        ),
+    )
+
+    return parser.parse_args()
+
+
 def main():
-    electricity_recommendations = (
-        generate_recommendations_for_scenario(
-            "electricity"
+    args = parse_args()
+
+    if args.scenario in [SCENARIO_ELECTRICITY, "both"]:
+        electricity_recommendations = (
+            generate_recommendations_for_scenario(
+                SCENARIO_ELECTRICITY
+            )
         )
-    )
 
-    show_electricity_usefulness(
-        electricity_recommendations
-    )
-
-    pokemon_recommendations = (
-        generate_recommendations_for_scenario(
-            "pokemon"
+        show_electricity_usefulness(
+            electricity_recommendations
         )
-    )
 
-    show_pokemon_social_usefulness(
-        pokemon_recommendations
-    )
+    if args.scenario in [SCENARIO_POKEMON, "both"]:
+        pokemon_recommendations = (
+            generate_recommendations_for_scenario(
+                SCENARIO_POKEMON
+            )
+        )
 
-    show_pokemon_metadata_usefulness(
-        pokemon_recommendations
-    )
+        show_pokemon_social_usefulness(
+            pokemon_recommendations
+        )
+
+        show_pokemon_metadata_usefulness(
+            pokemon_recommendations
+        )
 
     print("\n" + "=" * 100)
     print("FAST FINAL RECOMMENDATION GENERATION COMPLETE")
     print("=" * 100)
-
 
 if __name__ == "__main__":
     main()

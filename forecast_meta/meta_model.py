@@ -11,6 +11,20 @@ from sklearn.metrics import mean_squared_error, mean_absolute_error
 from xgboost import XGBRegressor
 
 from forecast_meta.storage import engine
+from sqlalchemy import text
+
+from forecast_meta.config import (
+    OUTPUT_DIR,
+    META_TARGET_COL,
+    META_TEST_SIZE,
+    META_XGBOOST_PARAMS,
+    META_MODEL_FILE,
+    META_FEATURE_COLUMNS_FILE,
+    META_FEATURE_IMPORTANCE_FILE,
+    PERFORMANCE_TABLE,
+    META_MIN_TRAINING_ROWS_WARNING,
+    RANDOM_STATE
+)
 
 
 def calculate_rmse(y_true, y_pred):
@@ -22,23 +36,30 @@ def calculate_rmse(y_true, y_pred):
 
 def load_performance_data(experiment_id=None):
     """
-    Load stored experiment results from the performance table.
+    Load stored experiment results from the configured performance table.
     Optionally filter by experiment_id.
     """
 
     if experiment_id:
-        query = f"""
-        SELECT *
-        FROM performance
-        WHERE experiment_id = '{experiment_id}'
-        """
-    else:
-        query = """
-        SELECT *
-        FROM performance
-        """
+        query = text(f"""
+            SELECT *
+            FROM {PERFORMANCE_TABLE}
+            WHERE experiment_id = :experiment_id
+        """)
 
-    df = pd.read_sql(query, engine)
+        df = pd.read_sql(
+            query,
+            engine,
+            params={"experiment_id": experiment_id}
+        )
+
+    else:
+        query = text(f"""
+            SELECT *
+            FROM {PERFORMANCE_TABLE}
+        """)
+
+        df = pd.read_sql(query, engine)
 
     return df
 
@@ -66,9 +87,9 @@ def get_meta_feature_columns(df):
 
 
 def train_meta_model(
-    target_col="delta_rmse_pct",
+    target_col=META_TARGET_COL,
     experiment_id=None,
-    output_dir="outputs"
+    output_dir=OUTPUT_DIR
 ):
     """
     Train the meta-model.
@@ -91,7 +112,7 @@ def train_meta_model(
     print(f"Target column: {target_col}")
     print("=" * 80)
 
-    if len(df) < 50:
+    if len(df) < META_MIN_TRAINING_ROWS_WARNING:
         print(
             "WARNING: Very few rows. This is okay for testing, "
             "but not reliable for final thesis results."
@@ -126,19 +147,11 @@ def train_meta_model(
     X_train, X_test, y_train, y_test = train_test_split(
         X,
         y,
-        test_size=0.2,
-        random_state=42,
+        test_size=META_TEST_SIZE,
+        random_state=RANDOM_STATE,
     )
 
-    meta_model = XGBRegressor(
-        n_estimators=200,
-        learning_rate=0.05,
-        max_depth=4,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        objective="reg:squarederror",
-        random_state=42,
-    )
+    meta_model = XGBRegressor(**META_XGBOOST_PARAMS)
 
     meta_model.fit(X_train, y_train)
 
@@ -160,8 +173,8 @@ def train_meta_model(
     print("-" * 80)
 
     # Save model and feature columns
-    model_path = os.path.join(output_dir, "meta_model.pkl")
-    columns_path = os.path.join(output_dir, "meta_feature_columns.pkl")
+    model_path = META_MODEL_FILE
+    columns_path = META_FEATURE_COLUMNS_FILE
 
     joblib.dump(meta_model, model_path)
     joblib.dump(feature_cols, columns_path)
@@ -176,10 +189,7 @@ def train_meta_model(
         "importance": meta_model.feature_importances_,
     }).sort_values("importance", ascending=False)
 
-    importance_path = os.path.join(
-        output_dir,
-        "meta_feature_importance.csv",
-    )
+    importance_path = META_FEATURE_IMPORTANCE_FILE
     importance_df.to_csv(importance_path, index=False)
 
     print(f"  {importance_path}")
@@ -192,4 +202,4 @@ def train_meta_model(
 
 
 if __name__ == "__main__":
-    train_meta_model(target_col="delta_rmse_pct")
+    train_meta_model(target_col=META_TARGET_COL)

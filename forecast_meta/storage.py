@@ -8,6 +8,7 @@ import pandas as pd
 from sqlalchemy import create_engine
 
 from forecast_meta.config import (
+    PERFORMANCE_TABLE,
     DB_BACKEND,
     SQLITE_DB_PATH,
     MYSQL_USER,
@@ -80,7 +81,7 @@ def get_database_url(mask_password: bool = True) -> str:
     return DATABASE_URL
 
 
-def store_results(results_list, table_name: str = "performance"):
+def store_results(results_list, table_name: str = PERFORMANCE_TABLE):
     """
     Store experiment results in the configured database.
 

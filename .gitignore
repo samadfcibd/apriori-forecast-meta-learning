@@ -1,38 +1,25 @@
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
+*.pyo
+.pytest_cache/
 
-# Virtual Environment
+# Virtual environments
 venv/
-env/
-ENV/
-*.egg-info/
-*.egg
-pip-log.txt
-pip-delete-this-directory.txt
+.venv/
 
+# Generated outputs
+outputs/
 
-# Jupyter Notebook
-.ipynb_checkpoints/
-*.ipynb
+# Local databases
+data/database/*.sqlite
+data/database/*.db
 
-# IDE
+# Temporary office files
+.~lock.*#
+~$*.xlsx
+
+# OS/editor files
+.DS_Store
 .vscode/
 .idea/
-*.swp
-*.swo
-*~
-.DS_Store
-
-# Logs & Temporary files
-*.log
-*.tmp
-*.temp
-*.cache
-
-# Environment variables
-.env
-.env.local

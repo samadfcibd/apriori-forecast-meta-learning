@@ -6,29 +6,27 @@ import numpy as np
 import pandas as pd
 
 from forecast_meta.config import (
+    ELECTRICITY_GENERATION_COLS,
+    SCENARIO_POKEMON,
+    SCENARIO_ELECTRICITY,
     GENERATION_FILE,
     WEATHER_FILE,
+    POKEMON_PRICE_FILE,
+    POKEMON_SOCIAL_FILE,
+    POKEMON_METADATA_FILE,
     TARGET_COL,
     DATETIME_COL,
     WEATHER_COLS,
     SOCIAL_COLS,
     POKEMON_META_COLS,
-)
-
-
-# ---------------------------------------------------------------------
-# File paths
-# ---------------------------------------------------------------------
-POKEMON_PRICE_FILE = Path(
-    "data/pokemon/pokemon_prices_weekly.csv"
-)
-
-POKEMON_SOCIAL_FILE = Path(
-    "data/pokemon/pokemon_social_clean.csv"
-)
-
-POKEMON_METADATA_FILE = Path(
-    "data/pokemon/pokemon_metadata.csv"
+    POKEMON_ID_COL,
+    POKEMON_RAW_DATE_COL,
+    POKEMON_RAW_PRICE_COL,
+    POKEMON_REQUIRED_PRICE_COLS,
+    POKEMON_REQUIRED_METADATA_COLS,
+    POKEMON_QUERY_COL,
+    WEATHER_RAW_DATETIME_COL,
+    ELECTRICITY_DATETIME_FORMAT,
 )
 
 
@@ -83,23 +81,23 @@ def validate_dataset(
         report["duplicate_time_ratio"] = None
 
     if (
-        scenario == "pokemon"
-        and "card_id" in df.columns
+        scenario == SCENARIO_POKEMON
+        and POKEMON_ID_COL in df.columns
         and DATETIME_COL in df.columns
     ):
         report["n_unique_cards"] = int(
-            df["card_id"].nunique()
+            df[POKEMON_ID_COL].nunique()
         )
 
         report["duplicate_card_date_ratio"] = float(
             df.duplicated(
-                subset=["card_id", DATETIME_COL]
+                subset=[POKEMON_ID_COL, DATETIME_COL]
             ).mean()
         )
 
         report["duplicate_card_date_count"] = int(
             df.duplicated(
-                subset=["card_id", DATETIME_COL]
+                subset=[POKEMON_ID_COL, DATETIME_COL]
             ).sum()
         )
 
@@ -203,46 +201,50 @@ def load_pokemon_data() -> pd.DataFrame:
     # -------------------------------------------------------------
     prices = pd.read_csv(
         POKEMON_PRICE_FILE,
-        dtype={"card_id": str},
-        parse_dates=["date"]
+        dtype={POKEMON_ID_COL: str},
+        parse_dates=[POKEMON_RAW_DATE_COL]
     )
 
     ensure_required_columns(
         prices,
-        {"card_id", "date", "price"},
+        POKEMON_REQUIRED_PRICE_COLS,
         "Pokémon price dataset"
     )
 
     # Remove spaces that may accidentally occur in IDs
-    prices["card_id"] = (
-        prices["card_id"]
+    prices[POKEMON_ID_COL] = (
+        prices[POKEMON_ID_COL]
         .astype(str)
         .str.strip()
     )
 
-    prices["date"] = pd.to_datetime(
-        prices["date"],
+    prices[POKEMON_RAW_DATE_COL] = pd.to_datetime(
+        prices[POKEMON_RAW_DATE_COL],
         errors="coerce"
     )
 
-    prices["price"] = pd.to_numeric(
-        prices["price"],
+    prices[POKEMON_RAW_PRICE_COL] = pd.to_numeric(
+        prices[POKEMON_RAW_PRICE_COL],
         errors="coerce"
     )
 
     # Remove unusable observations
     prices = prices.dropna(
-        subset=["card_id", "date", "price"]
+        subset=[
+            POKEMON_ID_COL,
+            POKEMON_RAW_DATE_COL,
+            POKEMON_RAW_PRICE_COL,
+        ]
     ).copy()
 
     # An empty ID string should not be treated as a valid card
     prices = prices[
-        prices["card_id"].ne("")
+        prices[POKEMON_ID_COL].ne("")
     ].copy()
 
     # Each card should have at most one price per week
     duplicate_price_rows = prices.duplicated(
-        subset=["card_id", "date"],
+        subset=[POKEMON_ID_COL, POKEMON_RAW_DATE_COL],
         keep=False
     )
 
@@ -262,28 +264,28 @@ def load_pokemon_data() -> pd.DataFrame:
     # -------------------------------------------------------------
     social = pd.read_csv(
         POKEMON_SOCIAL_FILE,
-        parse_dates=["date"]
+        parse_dates=[POKEMON_RAW_DATE_COL]
     )
 
     ensure_required_columns(
         social,
-        {"date"},
+        {POKEMON_RAW_DATE_COL},
         "Pokémon social dataset"
     )
 
-    social["date"] = pd.to_datetime(
-        social["date"],
+    social[POKEMON_RAW_DATE_COL] = pd.to_datetime(
+        social[POKEMON_RAW_DATE_COL],
         errors="coerce"
     )
 
     social = social.dropna(
-        subset=["date"]
+        subset=[POKEMON_RAW_DATE_COL]
     ).copy()
 
     # youtube_query is text used to collect the data.
     # It should not be included as a forecasting feature.
     social = social.drop(
-        columns=["youtube_query"],
+        columns=[POKEMON_QUERY_COL],
         errors="ignore"
     )
 
@@ -297,7 +299,7 @@ def load_pokemon_data() -> pd.DataFrame:
 
     # One common social observation per week
     duplicate_social_dates = social.duplicated(
-        subset=["date"],
+        subset=[POKEMON_RAW_DATE_COL],
         keep=False
     )
 
@@ -309,7 +311,7 @@ def load_pokemon_data() -> pd.DataFrame:
         )
 
         social = social.drop_duplicates(
-            subset=["date"],
+            subset=[POKEMON_RAW_DATE_COL],
             keep="last"
         )
 
@@ -318,16 +320,10 @@ def load_pokemon_data() -> pd.DataFrame:
     # -------------------------------------------------------------
     metadata = pd.read_csv(
         POKEMON_METADATA_FILE,
-        dtype={"card_id": str}
+        dtype={POKEMON_ID_COL: str}
     )
 
-    required_metadata_columns = {
-        "card_id",
-        "card_name",
-        "rarity",
-        "set",
-        "hp",
-    }
+    required_metadata_columns = POKEMON_REQUIRED_METADATA_COLS
 
     ensure_required_columns(
         metadata,
@@ -341,14 +337,14 @@ def load_pokemon_data() -> pd.DataFrame:
             "It must contain one row per card."
         )
 
-    metadata["card_id"] = (
-        metadata["card_id"]
+    metadata[POKEMON_ID_COL] = (
+        metadata[POKEMON_ID_COL]
         .astype(str)
         .str.strip()
     )
 
     metadata = metadata[
-        metadata["card_id"].ne("")
+        metadata[POKEMON_ID_COL].ne("")
     ].copy()
 
     # HP should be numeric
@@ -359,7 +355,7 @@ def load_pokemon_data() -> pd.DataFrame:
 
     # A card must have only one metadata record
     duplicate_metadata_ids = metadata.duplicated(
-        subset=["card_id"],
+        subset=[POKEMON_ID_COL],
         keep=False
     )
 
@@ -367,7 +363,7 @@ def load_pokemon_data() -> pd.DataFrame:
         duplicate_ids = (
             metadata.loc[
                 duplicate_metadata_ids,
-                "card_id"
+                POKEMON_ID_COL
             ]
             .drop_duplicates()
             .tolist()
@@ -382,11 +378,11 @@ def load_pokemon_data() -> pd.DataFrame:
     # Keep only explicitly supported metadata columns.
     # This prevents accidental columns from entering the experiment.
     metadata_keep_cols = [
-        "card_id",
+        POKEMON_ID_COL,
         *[
             col
             for col in POKEMON_META_COLS
-            if col != "card_id"
+            if col != POKEMON_ID_COL
             and col in metadata.columns
         ],
     ]
@@ -399,11 +395,11 @@ def load_pokemon_data() -> pd.DataFrame:
     # 5. Check metadata coverage before merging
     # -------------------------------------------------------------
     price_card_ids = set(
-        prices["card_id"].unique()
+        prices[POKEMON_ID_COL].unique()
     )
 
     metadata_card_ids = set(
-        metadata["card_id"].unique()
+        metadata[POKEMON_ID_COL].unique()
     )
 
     missing_metadata_ids = sorted(
@@ -438,7 +434,7 @@ def load_pokemon_data() -> pd.DataFrame:
 
     df = prices.merge(
         social,
-        on="date",
+        on=POKEMON_RAW_DATE_COL,
         how="left",
         validate="many_to_one"
     )
@@ -454,7 +450,7 @@ def load_pokemon_data() -> pd.DataFrame:
     # -------------------------------------------------------------
     df = df.merge(
         metadata,
-        on="card_id",
+        on=POKEMON_ID_COL,
         how="left",
         validate="many_to_one"
     )
@@ -472,7 +468,7 @@ def load_pokemon_data() -> pd.DataFrame:
         col
         for col in POKEMON_META_COLS
         if col in df.columns
-        and col != "card_id"
+        and col != POKEMON_ID_COL
     ]
 
     missing_metadata_after_merge = {
@@ -497,8 +493,8 @@ def load_pokemon_data() -> pd.DataFrame:
     # -------------------------------------------------------------
     df = df.rename(
         columns={
-            "date": DATETIME_COL,
-            "price": TARGET_COL,
+            POKEMON_RAW_DATE_COL: DATETIME_COL,
+            POKEMON_RAW_PRICE_COL: TARGET_COL,
         }
     )
 
@@ -514,7 +510,7 @@ def load_pokemon_data() -> pd.DataFrame:
 
     df = df.dropna(
         subset=[
-            "card_id",
+            POKEMON_ID_COL,
             DATETIME_COL,
             TARGET_COL,
         ]
@@ -561,14 +557,14 @@ def load_pokemon_data() -> pd.DataFrame:
     # 11. Final sorting
     # -------------------------------------------------------------
     df = df.sort_values(
-        ["card_id", DATETIME_COL]
+        [POKEMON_ID_COL, DATETIME_COL]
     ).reset_index(drop=True)
 
     # -------------------------------------------------------------
     # 12. Final duplicate check
     # -------------------------------------------------------------
     duplicate_card_dates = df.duplicated(
-        subset=["card_id", DATETIME_COL]
+        subset=[POKEMON_ID_COL, DATETIME_COL]
     )
 
     if duplicate_card_dates.any():
@@ -601,42 +597,27 @@ def load_electricity_data() -> pd.DataFrame:
     # -------------------------------------------------------------
     gen[DATETIME_COL] = pd.to_datetime(
         gen[DATETIME_COL],
-        format="%b %d, %Y %I:%M %p",
+        format=ELECTRICITY_DATETIME_FORMAT,
         errors="coerce"
     )
 
-    weather["datetime"] = pd.to_datetime(
-        weather["datetime"],
+    weather[WEATHER_RAW_DATETIME_COL] = pd.to_datetime(
+        weather[WEATHER_RAW_DATETIME_COL],
         errors="coerce"
     )
 
     weather = weather.rename(
         columns={
-            "datetime": DATETIME_COL
+            WEATHER_RAW_DATETIME_COL: DATETIME_COL
         }
     )
 
     # -------------------------------------------------------------
     # 2. Electricity generation columns
     # -------------------------------------------------------------
-    generation_cols = [
-        "Biomass [MWh]",
-        "Hydropower [MWh]",
-        "Wind offshore [MWh]",
-        "Wind onshore [MWh]",
-        "Photovoltaics [MWh]",
-        "Other renewable [MWh]",
-        "Nuclear [MWh]",
-        "Lignite [MWh]",
-        "Hard coal [MWh]",
-        "Fossil gas [MWh]",
-        "Hydro pumped storage [MWh]",
-        "Other conventional [MWh]",
-    ]
-
     available_generation_cols = [
         col
-        for col in generation_cols
+        for col in ELECTRICITY_GENERATION_COLS
         if col in gen.columns
     ]
 
@@ -774,10 +755,10 @@ def load_data(
 
     scenario = scenario.strip().lower()
 
-    if scenario == "pokemon":
+    if scenario == SCENARIO_POKEMON:
         df = load_pokemon_data()
 
-    elif scenario == "electricity":
+    elif scenario == SCENARIO_ELECTRICITY:
         df = load_electricity_data()
 
     else:

@@ -5,6 +5,19 @@ from itertools import product
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge
 from xgboost import XGBRegressor
+from forecast_meta.config import (
+    SCENARIO_POKEMON,
+    SCENARIO_ELECTRICITY,
+    POKEMON_DATA_OPTIONS,
+    POKEMON_PREPROCESSING_OPTIONS,
+    POKEMON_FEATURE_OPTIONS,
+    ELECTRICITY_DATA_OPTIONS,
+    ELECTRICITY_PREPROCESSING_OPTIONS,
+    ELECTRICITY_FEATURE_OPTIONS,
+    RIDGE_PARAMS,
+    RANDOM_FOREST_PARAMS,
+    XGBOOST_PARAMS,
+)
 
 def config_generator(scenario: str):
     """
@@ -16,113 +29,16 @@ def config_generator(scenario: str):
         - feature engineering choices
         - model choice
     """
-    if scenario == "pokemon":
+    if scenario == SCENARIO_POKEMON:
+        data_opts = POKEMON_DATA_OPTIONS
+        preprocessing_opts = POKEMON_PREPROCESSING_OPTIONS
+        feature_opts = POKEMON_FEATURE_OPTIONS
+
+    elif scenario == SCENARIO_ELECTRICITY:
+        data_opts = ELECTRICITY_DATA_OPTIONS
+        preprocessing_opts = ELECTRICITY_PREPROCESSING_OPTIONS
+        feature_opts = ELECTRICITY_FEATURE_OPTIONS
         
-        data_opts = [
-        {
-            "include_social": False,
-            "include_meta": False,
-            "include_weather": False,
-            "include_holiday": False,
-        },
-        {
-            "include_social": True,
-            "include_meta": False,
-            "include_weather": False,
-            "include_holiday": False,
-        },
-        {
-            "include_social": False,
-            "include_meta": True,
-            "include_weather": False,
-            "include_holiday": False,
-        },
-        {
-            "include_social": True,
-            "include_meta": True,
-            "include_weather": False,
-            "include_holiday": False,
-        },
-    ]
-
-        # preprocessing_opts = [
-        #     {"missing_strategy": "none",        "log": False, "outlier": False, "scale": False, "diff24": False},
-        #     {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": False},
-        #     {"missing_strategy": "interpolate", "log": False, "outlier": False, "scale": False, "diff24": False},
-        #     {"missing_strategy": "ffill",       "log": True,  "outlier": False, "scale": False, "diff24": False},
-        #     {"missing_strategy": "ffill",       "log": False, "outlier": True,  "scale": False, "diff24": False},
-        # ]
-        preprocessing_opts = [
-            {"missing_strategy": "none",  "log": False, "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "ffill", "log": False, "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "ffill", "log": False, "outlier": True,  "scale": False, "diff24": False},
-        ]
-
-        feature_opts = [
-            {"lags": [],       "rolling_windows": []},
-            {"lags": [1],      "rolling_windows": []},
-            {"lags": [7],      "rolling_windows": []},
-            {"lags": [1, 7],   "rolling_windows": [7]},
-            {"lags": [7, 14],  "rolling_windows": [7, 14]},
-        ]
-
-    elif scenario == "electricity":
-        data_opts = [
-            {
-                "include_weather": False,
-                "include_holiday": False,
-                "include_social": False,
-                "include_meta": False,
-            },
-            {
-                "include_weather": False,
-                "include_holiday": True,
-                "include_social": False,
-                "include_meta": False,
-            },
-            {
-                "include_weather": True,
-                "include_holiday": False,
-                "include_social": False,
-                "include_meta": False,
-            },
-            {
-                "include_weather": True,
-                "include_holiday": True,
-                "include_social": False,
-                "include_meta": False,
-            },
-        ]
-        
-        # preprocessing_opts = [
-        #     {"missing_strategy": "none",        "log": False, "outlier": False, "scale": False, "diff24": False},
-        #     {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": False},
-        #     {"missing_strategy": "interpolate", "log": False, "outlier": False, "scale": False, "diff24": False},
-        #     {"missing_strategy": "ffill",       "log": False, "outlier": True,  "scale": False, "diff24": False},
-        #     {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": True,  "diff24": False},
-        #     {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": True},
-        # ]
-        preprocessing_opts = [
-            {"missing_strategy": "none",        "log": False, "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "interpolate", "log": False, "outlier": False, "scale": False, "diff24": False},
-            {"missing_strategy": "ffill",       "log": False, "outlier": True,  "scale": False, "diff24": False},
-            {"missing_strategy": "ffill",       "log": False, "outlier": False, "scale": True,  "diff24": False},
-        ]
-        feature_opts = [
-            {"lags": [],             "rolling_windows": []},
-            {"lags": [1],            "rolling_windows": []},
-            {"lags": [24],           "rolling_windows": []},
-            {"lags": [1, 24],        "rolling_windows": [24]},
-            {"lags": [24, 48],       "rolling_windows": [24, 48]},
-            {"lags": [24, 168],      "rolling_windows": [24, 168]},
-        ]
-        # models = [
-        #     {"name": "arima", "order": (1, 0, 1), "seasonal_order": (1, 1, 1, 24), "model": None},
-        #     {"name": "xgboost", "model": XGBRegressor(n_estimators=80, learning_rate=0.05, max_depth=4, random_state=42)},
-        #     {"name": "random_forest", "model": RandomForestRegressor(n_estimators=100, random_state=42)},
-        #     {"name": "ridge", "model": Ridge(alpha=1.0)},
-        # ]
     else:
         raise ValueError(f"Unknown scenario: {scenario}")
 
@@ -130,34 +46,16 @@ def config_generator(scenario: str):
     model_opts = [
         {
             "model_name": "ridge",
-            "model": Ridge()
+            "model": Ridge(**RIDGE_PARAMS),
         },
         {
             "model_name": "random_forest",
-            "model": RandomForestRegressor(
-                n_estimators=100,
-                random_state=42,
-                n_jobs=-1
-            )
+            "model": RandomForestRegressor(**RANDOM_FOREST_PARAMS),
         },
         {
             "model_name": "xgboost",
-            "model": XGBRegressor(
-                n_estimators=100,
-                learning_rate=0.05,
-                max_depth=4,
-                subsample=0.8,
-                colsample_bytree=0.8,
-                objective="reg:squarederror",
-                random_state=42
-            )
-        },
-        # {
-        #     "model_name": "arima",
-        #     "model": None,
-        #     "order": (1, 0, 1),
-        #     "seasonal_order": (1, 1, 1, 24) if scenario == "electricity" else None
-        # }
+            "model": XGBRegressor(**XGBOOST_PARAMS),
+        }
     ]
 
     configs = []
