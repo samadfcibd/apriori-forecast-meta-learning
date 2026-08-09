@@ -131,9 +131,13 @@ def run_experiment(
         3. Batch run:
            run_experiment(scenario="pokemon", start_config=0, end_config=60)
 
-    experiment_id is optional. If not provided, a UUID is generated automatically.
-    Final meta-model training and final validation can use all available rows, so
-    the experiment_id is only stored as trace/debug metadata.
+    experiment_id identifies the experiment whose rows are stored in the
+    performance table.
+
+    For final thesis runs, all batches from both scenarios must use the
+    same FINAL_EXPERIMENT_ID. The final meta-model and validation scripts
+    are restricted to that experiment ID so that development runs cannot
+    enter the final results.
     """
     scenario = scenario.strip().lower()
 

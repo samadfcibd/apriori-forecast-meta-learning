@@ -4,12 +4,6 @@ import os
 from pathlib import Path
 
 
-FINAL_EXPERIMENT_ID = os.getenv(
-    "FINAL_EXPERIMENT_ID",
-    "thesis_final_20260629"
-)
-
-
 # -----------------------------
 # Scenario names
 # -----------------------------
@@ -234,15 +228,12 @@ ELECTRICITY_FEATURE_OPTIONS = [
     {"lags": [24, 168], "rolling_windows": [24, 168]},
 ]
 
-
 # -----------------------------
 # Forecasting model hyperparameters
 # -----------------------------
 RANDOM_STATE = int(os.getenv("RANDOM_STATE", "42"))
 
-RIDGE_PARAMS = {
-    "alpha": 1.0,
-}
+RIDGE_PARAMS = {"alpha": 1.0}
 
 RANDOM_FOREST_PARAMS = {
     "n_estimators": 100,
@@ -266,7 +257,6 @@ MODEL_NAMES = [
     "xgboost",
 ]
 
-
 OUTLIER_LOWER_QUANTILE = float(os.getenv(
     "OUTLIER_LOWER_QUANTILE",
     "0.01"
@@ -276,6 +266,7 @@ OUTLIER_UPPER_QUANTILE = float(os.getenv(
     "OUTLIER_UPPER_QUANTILE",
     "0.99"
 ))
+
 # -----------------------------
 # Evaluation settings
 # -----------------------------
@@ -283,10 +274,17 @@ TRAIN_RATIO = float(os.getenv("TRAIN_RATIO", "0.8"))
 TEST_RATIO = 1.0 - TRAIN_RATIO
 
 # -----------------------------
-# Output paths
+# Meta-model settings and outputs
 # -----------------------------
-META_TARGET_COL = os.getenv("META_TARGET_COL", "delta_rmse_pct")
-META_TEST_SIZE = float(os.getenv("META_TEST_SIZE", "0.2"))
+META_TARGET_COL = os.getenv(
+    "META_TARGET_COL",
+    "delta_rmse_pct"
+)
+
+META_TEST_SIZE = float(os.getenv(
+    "META_TEST_SIZE",
+    "0.2"
+))
 
 META_XGBOOST_PARAMS = {
     "n_estimators": 200,
@@ -313,6 +311,16 @@ META_FEATURE_COLUMNS_FILE = os.path.join(
 META_FEATURE_IMPORTANCE_FILE = os.path.join(
     OUTPUT_DIR,
     "meta_feature_importance.csv"
+)
+
+META_SPLIT_FILE = os.path.join(
+    OUTPUT_DIR,
+    "meta_model_split.csv"
+)
+
+META_HOLDOUT_PREDICTIONS_FILE = os.path.join(
+    OUTPUT_DIR,
+    "meta_model_holdout_predictions.csv"
 )
 
 FINAL_RECOMMENDATION_DIR = Path(os.getenv(
@@ -356,6 +364,7 @@ PANEL_GROUP_COL = POKEMON_ID_COL
 # -----------------------------
 TARGET_COL = "target"
 DATETIME_COL = "Start date"
+RAW_TARGET_COL = "__target_original__"
 
 # -----------------------------
 # Scenario-specific feature groups
@@ -412,14 +421,10 @@ SOCIAL_COLS = [
 # -----------------------------
 # Database backend
 # -----------------------------
-# Options:
-#   "mysql"  -> use MySQL
-#   "sqlite" -> use local SQLite file
-#
-# For supervisor/local reproducibility, SQLite is the safest default.
-# To use MySQL instead, run with:
-#   DB_BACKEND=mysql python3 -m experiments.run_experiment ...
-DB_BACKEND = os.getenv("DB_BACKEND", "sqlite").strip().lower()
+DB_BACKEND = os.getenv(
+    "DB_BACKEND",
+    "sqlite"
+).strip().lower()
 
 # -----------------------------
 # MySQL database
@@ -433,8 +438,6 @@ MYSQL_DB = os.getenv("MYSQL_DB", "forecast_meta")
 # -----------------------------
 # SQLite database
 # -----------------------------
-# Used only when DB_BACKEND="sqlite".
-# A simple file name avoids manual directory setup.
 SQLITE_DB_PATH = os.getenv(
     "SQLITE_DB_PATH",
     "data/database/final_experiment.sqlite"

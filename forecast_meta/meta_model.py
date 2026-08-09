@@ -6,84 +6,132 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from scipy.stats import spearmanr
+from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_squared_error, mean_absolute_error
+from sqlalchemy import text
 from xgboost import XGBRegressor
 
-from forecast_meta.storage import engine
-from sqlalchemy import text
-
 from forecast_meta.config import (
-    OUTPUT_DIR,
+    META_FEATURE_COLUMNS_FILE,
+    META_FEATURE_IMPORTANCE_FILE,
+    META_HOLDOUT_PREDICTIONS_FILE,
+    META_MIN_TRAINING_ROWS_WARNING,
+    META_MODEL_FILE,
+    META_SPLIT_FILE,
     META_TARGET_COL,
     META_TEST_SIZE,
     META_XGBOOST_PARAMS,
-    META_MODEL_FILE,
-    META_FEATURE_COLUMNS_FILE,
-    META_FEATURE_IMPORTANCE_FILE,
+    OUTPUT_DIR,
     PERFORMANCE_TABLE,
-    META_MIN_TRAINING_ROWS_WARNING,
-    RANDOM_STATE
+    RANDOM_STATE,
+    FINAL_EXPERIMENT_ID
 )
+from forecast_meta.storage import engine
 
 
-def calculate_rmse(y_true, y_pred):
-    """
-    Version-compatible RMSE calculation.
-    """
+def calculate_rmse(y_true, y_pred) -> float:
+    """Version-compatible RMSE calculation."""
     return mean_squared_error(y_true, y_pred) ** 0.5
 
 
-def load_performance_data(experiment_id=None):
-    """
-    Load stored experiment results from the configured performance table.
-    Optionally filter by experiment_id.
-    """
+def load_performance_data(experiment_id=None) -> pd.DataFrame:
+    """Load experiment rows in deterministic order."""
 
     if experiment_id:
-        query = text(f"""
+        query = text(
+            f"""
             SELECT *
             FROM {PERFORMANCE_TABLE}
             WHERE experiment_id = :experiment_id
-        """)
-
-        df = pd.read_sql(
-            query,
-            engine,
-            params={"experiment_id": experiment_id}
+            ORDER BY scenario, config_id
+            """
         )
 
-    else:
-        query = text(f"""
-            SELECT *
-            FROM {PERFORMANCE_TABLE}
-        """)
+        return pd.read_sql(
+            query,
+            engine,
+            params={
+                "experiment_id": experiment_id
+            },
+        )
 
-        df = pd.read_sql(query, engine)
+    query = text(
+        f"""
+        SELECT *
+        FROM {PERFORMANCE_TABLE}
+        ORDER BY experiment_id, scenario, config_id
+        """
+    )
 
-    return df
+    return pd.read_sql(
+        query,
+        engine,
+    )
 
 
-def get_meta_feature_columns(df):
-    """
-    Select only numeric meta-model input columns.
+def get_meta_feature_columns(df: pd.DataFrame):
+    """Select valid meta-model feature columns."""
 
-    We intentionally use only:
-        - meta_* : dataset meta-features
-        - ts_*   : time-series features
-        - cfg_*  : encoded configuration features
+    excluded_columns = {
+        "meta_row_index",
+        "meta_split",
+    }
 
-    We do NOT use text columns such as scenario, model_name, missing_strategy.
-    """
-
-    feature_cols = [
-        c for c in df.columns
-        if c.startswith("meta_")
-        or c.startswith("ts_")
-        or c.startswith("cfg_")
+    return [
+        col
+        for col in df.columns
+        if (
+            (
+                col.startswith("meta_")
+                or col.startswith("ts_")
+                or col.startswith("cfg_")
+            )
+            and col not in excluded_columns
+        )
     ]
 
-    return feature_cols
+
+def _safe_spearman(y_true, y_pred) -> float:
+    """Calculate Spearman correlation safely."""
+    if len(y_true) <= 1:
+        return np.nan
+
+    result = spearmanr(y_pred, y_true)
+    statistic = getattr(result, "statistic", result[0])
+
+    return float(statistic)
+
+
+def make_meta_train_test_indices(
+    df: pd.DataFrame,
+    test_size=META_TEST_SIZE,
+    random_state=RANDOM_STATE,
+):
+    """
+    Create the canonical meta-model split.
+
+    The hold-out set is stratified by scenario so that both scenarios
+    are represented proportionally.
+    """
+    row_indices = np.arange(len(df))
+
+    stratify = None
+
+    if (
+        "scenario" in df.columns
+        and df["scenario"].nunique() > 1
+    ):
+        stratify = df["scenario"]
+
+    train_indices, test_indices = train_test_split(
+        row_indices,
+        test_size=test_size,
+        random_state=random_state,
+        stratify=stratify,
+    )
+
+    return train_indices, test_indices
 
 
 def train_meta_model(
@@ -92,19 +140,66 @@ def train_meta_model(
     output_dir=OUTPUT_DIR
 ):
     """
-    Train the meta-model.
+    Train and evaluate the XGBoost meta-model.
 
-    Target:
-        delta_rmse_pct
-
-    Interpretation:
-        positive value = expected improvement over baseline
-        negative value = expected worse than baseline
+    Meta-training and meta-test row identities are saved so that final
+    recommendation validation can be restricted to held-out configs.
     """
-
     os.makedirs(output_dir, exist_ok=True)
 
-    df = load_performance_data(experiment_id=experiment_id)
+    for path in [
+        META_MODEL_FILE,
+        META_FEATURE_COLUMNS_FILE,
+        META_FEATURE_IMPORTANCE_FILE,
+        META_SPLIT_FILE,
+        META_HOLDOUT_PREDICTIONS_FILE,
+    ]:
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+
+    df = load_performance_data(
+        experiment_id=experiment_id
+    ).reset_index(drop=True)
+
+    required_identifier_cols = {
+        "scenario",
+        "config_id",
+    }
+
+    if required_identifier_cols.issubset(df.columns):
+
+        duplicate_mask = df.duplicated(
+            subset=[
+                "scenario",
+                "config_id",
+            ],
+            keep=False,
+        )
+
+        if duplicate_mask.any():
+
+            duplicate_rows = (
+                df.loc[
+                    duplicate_mask,
+                    [
+                        "scenario",
+                        "config_id",
+                    ]
+                ]
+                .sort_values(
+                    [
+                        "scenario",
+                        "config_id",
+                    ]
+                )
+            )
+
+            raise ValueError(
+                "Duplicate scenario/config_id rows were found "
+                "in the meta-model training dataset.\n"
+                f"{duplicate_rows.head(30).to_string(index=False)}"
+            )
 
     print("=" * 80)
     print("Training meta-model")
@@ -114,45 +209,48 @@ def train_meta_model(
 
     if len(df) < META_MIN_TRAINING_ROWS_WARNING:
         print(
-            "WARNING: Very few rows. This is okay for testing, "
-            "but not reliable for final thesis results."
+            "WARNING: Very few rows. This may be adequate for "
+            "workflow testing but not for final thesis conclusions."
         )
 
     if target_col not in df.columns:
         raise ValueError(
-            f"Target column '{target_col}' not found in performance table."
+            f"Target column '{target_col}' was not found "
+            "in the performance table."
         )
 
     feature_cols = get_meta_feature_columns(df)
 
     if not feature_cols:
         raise ValueError(
-            "No meta-feature columns found. Expected columns starting "
-            "with meta_, ts_, or cfg_."
+            "No meta-feature columns were found. Expected "
+            "columns beginning with meta_, ts_, or cfg_."
         )
 
     print(f"Number of meta-model features: {len(feature_cols)}")
 
-    model_df = df[feature_cols + [target_col]].copy()
+    model_df = df[
+        feature_cols + [target_col]
+    ].copy()
 
-    # Clean invalid values
-    model_df = model_df.replace([np.inf, -np.inf], np.nan)
-    model_df = model_df.fillna(0.0)
+    model_df = model_df.replace(
+        [np.inf, -np.inf],
+        np.nan,
+    ).fillna(0.0)
 
     X = model_df[feature_cols]
-    y = model_df[target_col].values.astype(float)
+    y = model_df[target_col].to_numpy(dtype=float)
 
-    # Current stage: random split is okay for workflow test.
-    # Final thesis: use scenario/window-based split.
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
-        test_size=META_TEST_SIZE,
-        random_state=RANDOM_STATE,
+    train_indices, test_indices = make_meta_train_test_indices(
+        df=df,
     )
 
-    meta_model = XGBRegressor(**META_XGBOOST_PARAMS)
+    X_train = X.iloc[train_indices]
+    X_test = X.iloc[test_indices]
+    y_train = y[train_indices]
+    y_test = y[test_indices]
 
+    meta_model = XGBRegressor(**META_XGBOOST_PARAMS)
     meta_model.fit(X_train, y_train)
 
     y_pred = meta_model.predict(X_test)
@@ -161,45 +259,95 @@ def train_meta_model(
     mae_meta = mean_absolute_error(y_test, y_pred)
 
     if len(y_test) > 1:
-        corr = np.corrcoef(y_pred, y_test)[0, 1]
+        pearson_corr = np.corrcoef(y_pred, y_test)[0, 1]
+        spearman_corr = _safe_spearman(y_test, y_pred)
     else:
-        corr = np.nan
+        pearson_corr = np.nan
+        spearman_corr = np.nan
 
     print("-" * 80)
     print("Meta-model evaluation")
     print(f"RMSE on {target_col}: {rmse_meta:.4f}")
     print(f"MAE on {target_col}: {mae_meta:.4f}")
-    print(f"Pearson correlation: {corr:.4f}")
+    print(f"Pearson correlation: {pearson_corr:.4f}")
+    print(f"Spearman correlation: {spearman_corr:.4f}")
     print("-" * 80)
 
-    # Save model and feature columns
-    model_path = META_MODEL_FILE
-    columns_path = META_FEATURE_COLUMNS_FILE
+    # Save split identities.
+    identifier_cols = [
+        col
+        for col in [
+            "experiment_id",
+            "scenario",
+            "config_id",
+        ]
+        if col in df.columns
+    ]
 
-    joblib.dump(meta_model, model_path)
-    joblib.dump(feature_cols, columns_path)
+    split_df = df[identifier_cols].copy()
+    split_df.insert(
+        0,
+        "meta_row_index",
+        np.arange(len(df)),
+    )
+    split_df["meta_split"] = "train"
+    split_df.loc[test_indices, "meta_split"] = "test"
+    split_df.to_csv(META_SPLIT_FILE, index=False)
 
-    print("Saved:")
-    print(f"  {model_path}")
-    print(f"  {columns_path}")
+    holdout_df = (
+        df.iloc[test_indices][identifier_cols]
+        .copy()
+        .reset_index(drop=True)
+    )
+    holdout_df.insert(
+        0,
+        "meta_row_index",
+        test_indices,
+    )
+    holdout_df["actual_delta_rmse_pct"] = y_test
+    holdout_df["predicted_delta_rmse_pct"] = y_pred
+    holdout_df.to_csv(
+        META_HOLDOUT_PREDICTIONS_FILE,
+        index=False,
+    )
 
-    # Save feature importance
+    # Save model and feature schema.
+    joblib.dump(meta_model, META_MODEL_FILE)
+    joblib.dump(
+        feature_cols,
+        META_FEATURE_COLUMNS_FILE,
+    )
+
     importance_df = pd.DataFrame({
         "feature": feature_cols,
         "importance": meta_model.feature_importances_,
-    }).sort_values("importance", ascending=False)
+    }).sort_values(
+        "importance",
+        ascending=False,
+    )
+    importance_df.to_csv(
+        META_FEATURE_IMPORTANCE_FILE,
+        index=False,
+    )
 
-    importance_path = META_FEATURE_IMPORTANCE_FILE
-    importance_df.to_csv(importance_path, index=False)
-
-    print(f"  {importance_path}")
+    print("Saved:")
+    print(f"  {META_MODEL_FILE}")
+    print(f"  {META_FEATURE_COLUMNS_FILE}")
+    print(f"  {META_FEATURE_IMPORTANCE_FILE}")
+    print(f"  {META_SPLIT_FILE}")
+    print(f"  {META_HOLDOUT_PREDICTIONS_FILE}")
 
     print("-" * 80)
     print("Top 15 important meta-features:")
-    print(importance_df.head(15).to_string(index=False))
+    print(
+        importance_df.head(15).to_string(index=False)
+    )
 
     return meta_model, feature_cols, importance_df
 
 
 if __name__ == "__main__":
-    train_meta_model(target_col=META_TARGET_COL)
+    train_meta_model(
+        target_col=META_TARGET_COL,
+        experiment_id=FINAL_EXPERIMENT_ID,
+    )
