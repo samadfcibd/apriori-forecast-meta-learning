@@ -323,14 +323,19 @@ META_HOLDOUT_PREDICTIONS_FILE = os.path.join(
     "meta_model_holdout_predictions.csv"
 )
 
-FINAL_RECOMMENDATION_DIR = Path(os.getenv(
-    "FINAL_RECOMMENDATION_DIR",
-    "outputs/final_recommendations"
-))
+FINAL_RECOMMENDATION_DIR = Path(
+    os.getenv(
+        "FINAL_RECOMMENDATION_DIR",
+        os.path.join(
+            OUTPUT_DIR,
+            "final_recommendations",
+        ),
+    )
+)
 
 FINAL_EXPERIMENT_ID = os.getenv(
     "FINAL_EXPERIMENT_ID",
-    "thesis_final_20260629"
+    "thesis_final_20260809"
 )
 
 # -----------------------------

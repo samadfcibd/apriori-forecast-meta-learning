@@ -239,8 +239,14 @@ def build_nested_training_subset(
             ].tolist()
         )
 
+    selected_set = set(selected_indices)
+
     return np.asarray(
-        sorted(selected_indices),
+        [
+            idx
+            for idx in train_pool_indices
+            if idx in selected_set
+        ],
         dtype=int,
     )
 
